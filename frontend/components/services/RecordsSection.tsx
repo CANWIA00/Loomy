@@ -44,13 +44,6 @@ export default function RecordsSection() {
     templates,
   } = useServices();
 
-  // Imza / odeme durumu: renkli nokta + kisa etiket
-  const StatusDot = ({ ok, okLabel, noLabel, noColor }: { ok: boolean; okLabel: string; noLabel: string; noColor: string }) => (
-    <View className="flex-row items-center">
-      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: ok ? colors.success : noColor }} />
-      <Text className="text-[11px] font-medium ml-1" style={{ color: ok ? colors.success : noColor }}>{ok ? okLabel : noLabel}</Text>
-    </View>
-  );
   const amountOf = (k: ServiceRecord) => formatMoney(parseNumericInput(k.ucret || "0"), k.ucretCurrency || "TRY");
 
   useEffect(() => {
@@ -76,7 +69,6 @@ export default function RecordsSection() {
     { label: t("svc.colCustomer"), className: "flex-1" },
     { label: t("svc.colTemplate"), className: "w-32" },
     { label: t("svc.colAmount"), className: "w-28 text-right" },
-    { label: t("svc.colStatus"), className: "w-28 ml-6" },
     { label: "", className: "w-60 ml-2" },
   ];
 
@@ -249,8 +241,6 @@ export default function RecordsSection() {
                     </View>
                     <Text className="text-sm font-semibold mt-1.5" style={{ color: colors.text }}>{amountOf(k)}</Text>
                     <View className="flex-row items-center flex-wrap gap-x-3 gap-y-1 mt-1.5">
-                      <StatusDot ok={!!k.imzali} okLabel={t("svc.signed")} noLabel={t("svc.unsigned")} noColor={colors.warning} />
-                      <StatusDot ok={!!k.odendi} okLabel={t("svc.paid")} noLabel={t("svc.unpaid")} noColor={colors.danger} />
                       <View
                         className="px-1.5 py-0.5 rounded-md"
                         style={{ backgroundColor: k.templateName ? colors.purple + "1A" : colors.bgInput }}
@@ -308,10 +298,6 @@ export default function RecordsSection() {
                   </View>
                 </View>
                 <Text className="w-28 text-xs text-right font-semibold" style={{ color: colors.text }} numberOfLines={1}>{amountOf(k)}</Text>
-                <View className="w-28 ml-6 gap-1">
-                  <StatusDot ok={!!k.imzali} okLabel={t("svc.signed")} noLabel={t("svc.unsigned")} noColor={colors.warning} />
-                  <StatusDot ok={!!k.odendi} okLabel={t("svc.paid")} noLabel={t("svc.unpaid")} noColor={colors.danger} />
-                </View>
                 {/* Tum islemler gorunur; Sil yanlislikla tiklanmasin diye en sonda, ayirici cizgiyle ayri (onay da sorar). */}
                 <View className="w-60 ml-2 flex-row items-center justify-end gap-1">
                   <RowAction icon="eye-outline" color={colors.primary} label={t("svc.preview")} onPress={() => handleViewService(k)} />
