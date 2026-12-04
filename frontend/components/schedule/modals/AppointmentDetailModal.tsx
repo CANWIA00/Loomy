@@ -177,22 +177,28 @@ export default function AppointmentDetailModal() {
           )}
 
           {/* Diger islemler (yonetici) */}
-          {isAdmin && (
+          {isAdmin && (isAwaiting || status === "SCHEDULED") ? (
             <View className="flex-row gap-2">
-              {isAwaiting && [
-                smallBtn("close", t("sch.cancelJob"), colors.danger, () => requestCancelJob(job)),
-                smallBtn("calendar-outline", t("sch.assignJob"), colors.primary, () => openAssignJob(job), true),
-              ]}
+              {isAwaiting && smallBtn("calendar-outline", t("sch.assignJob"), colors.primary, () => openAssignJob(job), true)}
               {status === "SCHEDULED" && [
-                fromQuote
-                  ? smallBtn("close", t("sch.cancelJob"), colors.danger, () => requestCancelJob(job))
-                  : smallBtn("trash-outline", t("common.delete"), colors.danger, requestDeleteDetail),
                 smallBtn("arrow-undo-outline", t("sch.unassign"), colors.warning, () => requestUnassign(job)),
                 smallBtn("create-outline", t("common.edit"), colors.primary, editDetail, true),
               ]}
-              {isDone && !fromQuote && smallBtn("trash-outline", t("common.delete"), colors.danger, requestDeleteDetail)}
             </View>
-          )}
+          ) : null}
+          {/* Geri donusu olmayan islemler ayri ve kucuk: yanlislikla basilmasin, "Plandan cikar" ile karismasin */}
+          {isAdmin && (isAwaiting || status === "SCHEDULED" || (isDone && !fromQuote)) ? (
+            <TouchableOpacity
+              className="self-center flex-row items-center mt-3 px-3 py-1.5"
+              onPress={isAwaiting || fromQuote ? () => requestCancelJob(job) : requestDeleteDetail}
+              accessibilityRole="button"
+            >
+              <Ionicons name={isAwaiting || fromQuote ? "close-circle-outline" : "trash-outline"} size={14} color={colors.danger} />
+              <Text className="text-xs font-medium ml-1" style={{ color: colors.danger }}>
+                {isAwaiting || fromQuote ? t("sch.cancelJob") : t("sch.deletePlanLink")}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       )}
     </ModalShell>

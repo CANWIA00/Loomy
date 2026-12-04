@@ -143,6 +143,12 @@ interface ScheduleContextValue {
 
   // --- Atama bekleyen isler (kabul edilen teklifler + elle eklenenler) ---
   awaitingJobs: Appointment[];
+  /** Tarihi gecmis, servis formu girilmemis isler (takvim penceresinden bagimsiz, sunucudan) */
+  overdueJobs: Appointment[];
+  /** Ekip ekleme/duzenleme penceresi (gunluk sayfada yer kaplamasin diye ayri) */
+  teamsManagerVisible: boolean;
+  openTeamsManager: () => void;
+  closeTeamsManager: () => void;
   /** Ata: randevu penceresini isin bilgileriyle acar; kaydedince takvime gecer.
    *  Takvime surukleyip birakinca birakilan ekip/gun/saat on secili gelir. */
   openAssignJob: (job: Appointment, preset?: { date?: Date; teamId?: number; withTime?: boolean }) => void;
@@ -243,6 +249,8 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
   const [teams, setTeams] = useState<Team[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [awaitingJobs, setAwaitingJobs] = useState<Appointment[]>([]);
+  const [overdueJobs, setOverdueJobs] = useState<Appointment[]>([]);
+  const [teamsManagerVisible, setTeamsManagerVisible] = useState(false);
   const [assigningJob, setAssigningJob] = useState(false);
   const [cancelJobTarget, setCancelJobTarget] = useState<Appointment | null>(null);
   const [manualJobVisible, setManualJobVisible] = useState(false);
@@ -324,16 +332,20 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     try {
       if (!silent) setLoading(true);
       const win = getWindow(seed || new Date());
-      const [teamsRes, appointmentsRes, customersRes, usersRes, awaitingRes] = await Promise.all([
+      const yesterday = new Date();
+      yesterday.setDate(yesterday.getDate() - 1);
+      const [teamsRes, appointmentsRes, customersRes, usersRes, awaitingRes, overdueRes] = await Promise.all([
         teamApi.getAll(),
         appointmentApi.getAll({ from: win.from, to: win.to }),
         customerApi.getAllSimple(),
         teamApi.getCompanyUsers(),
         appointmentApi.getAwaiting().catch(() => ({ data: [] as Appointment[] })),
+        appointmentApi.getAll({ status: "SCHEDULED", to: dateToStr(yesterday) }).catch(() => ({ data: [] as Appointment[] })),
       ]);
       setTeams(teamsRes.data);
       setAppointments(appointmentsRes.data);
       setAwaitingJobs(awaitingRes.data);
+      setOverdueJobs(overdueRes.data);
       setCustomers(customersRes.data);
       setCompanyUsers(usersRes.data);
     } catch (error: any) {
@@ -351,6 +363,13 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
   }, [calendarMonth, loadData]);
 
   useFocusedPolling(() => loadData(calendarDate, true), 30000, { refetchOnFocus: true });
+
+  // Plan tasindi/silindi/geri alindi: gecikmis listesi bayatlamasin
+  const refreshOverdue = () => {
+    const y = new Date();
+    y.setDate(y.getDate() - 1);
+    appointmentApi.getAll({ status: "SCHEDULED", to: dateToStr(y) }).then((r) => setOverdueJobs(r.data)).catch(() => {});
+  };
 
   const filteredAppointments = selectedTeamFilter
     ? appointments.filter((a) => a.ekip === selectedTeamFilter)
@@ -483,6 +502,7 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     try {
       const res = await appointmentApi.unassign(job.id);
       setAppointments((prev) => prev.filter((a) => a.id !== job.id));
+      setOverdueJobs((prev) => prev.filter((a) => a.id !== job.id));
       setAwaitingJobs((prev) => [...prev.filter((j) => j.id !== job.id), { ...res.data, quoteLines: undefined }]);
       setDetailVisible(false);
       // Teklif kalemleri (tutar) icin listeyi tazele
@@ -526,6 +546,7 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
       await appointmentApi.cancel(job.id);
       setAwaitingJobs((prev) => prev.filter((j) => j.id !== job.id));
       setAppointments((prev) => prev.filter((a) => a.id !== job.id));
+      setOverdueJobs((prev) => prev.filter((a) => a.id !== job.id));
       setCancelJobTarget(null);
       setDetailVisible(false);
     } catch (error: any) {
@@ -670,6 +691,7 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
       }
       setAppointmentModalVisible(false);
       setEditingAppointmentId(null);
+      refreshOverdue();
     } catch (error: any) {
       showAlert("error", t("common.error"), error.response?.data?.message || t("sch.errorSave"));
     } finally {
@@ -725,6 +747,7 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
       await appointmentApi.update(move.job.id, patch as any);
       setAppointments((prev) => prev.map((a) => (a.id === move.job.id ? { ...a, ...patch } : a)));
       setPendingMove(null);
+      refreshOverdue();
     } catch (error: any) {
       move.revert?.();
       setPendingMove(null);
@@ -753,6 +776,7 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
       setDeleteLoading(true);
       await appointmentApi.delete(appointmentDeleteId);
       setAppointments((prev) => prev.filter((a) => a.id !== appointmentDeleteId));
+      setOverdueJobs((prev) => prev.filter((a) => a.id !== appointmentDeleteId));
       setAppointmentDeleteConfirmVisible(false);
       setAppointmentDeleteId(null);
       setAppointmentModalVisible(false);
@@ -821,6 +845,10 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     editingQuoteId,
     todayStr,
     awaitingJobs,
+    overdueJobs,
+    teamsManagerVisible,
+    openTeamsManager: () => setTeamsManagerVisible(true),
+    closeTeamsManager: () => setTeamsManagerVisible(false),
     openAssignJob,
     assigningJob,
     cancelJobTarget,

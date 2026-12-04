@@ -6,7 +6,7 @@ import { useSchedule, rangeFor } from "./ScheduleContext";
 import { dateToStr } from "../../utils/date";
 
 /** Onceki / sonraki aralik, "Bugun" ve gosterilen aralik basligi */
-export default function CalendarNavigator() {
+export default function CalendarNavigator({ inline = false }: { inline?: boolean }) {
   const { colors } = useTheme();
   const { t } = useLanguage();
   const { calendarDate, setCalendarDate, calendarMode: mode } = useSchedule();
@@ -53,7 +53,7 @@ export default function CalendarNavigator() {
   );
 
   return (
-    <View className="flex-row items-center gap-2 mb-3">
+    <View className={`flex-row items-center gap-2 ${inline ? "" : "mb-3"}`}>
       {navBtn("chevron-back", -1)}
       {navBtn("chevron-forward", 1)}
       <TouchableOpacity

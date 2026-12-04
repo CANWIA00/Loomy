@@ -1266,5 +1266,20 @@
   "sch.boardHintDay": "Boş bir yere tıklayarak o ekibe plan ekleyin. Planı sürükleyerek saatini veya ekibini değiştirin, sağ kenarından çekerek süresini uzatın. Planlanacak işleri listeden ekibin satırına sürükleyebilirsiniz.",
   "sch.boardHintWeek": "Hücreye tıklayarak o ekibe o gün için plan ekleyin. Planı başka güne veya ekibe sürükleyin. Planlanacak işleri listeden hücreye sürükleyebilirsiniz. Saat ayrıntısı için gün başlığına tıklayın.",
   "sch.openDay": "Günü aç",
-  "sch.dragToPlan": "Takvimde bir ekibin satırına sürükleyin"
+  "sch.dragToPlan": "Takvimde bir ekibin satırına sürükleyin",
+  "sch.queueEmpty": "Planlanacak iş yok",
+  "sch.overdueTitle": "Servis formu bekleyenler",
+  "sch.overdueHint": "Tarihi geçti ama servis formu girilmedi.",
+  "sch.manageTeams": "Ekipler",
+  "sch.sumToday": "Bugün {n} iş",
+  "sch.sumDone": "{n} tamamlandı",
+  "sch.sumOverdue": "{n} gecikmiş",
+  "sch.sumAwaiting": "{n} planlanacak",
+  "sch.viewList": "Liste",
+  "sch.viewBoard": "Çizelge",
+  "sch.hintGotIt": "Anladım",
+  "sch.addHere": "Plan ekle",
+  "sch.workload": "{n} iş · {h}",
+  "sch.workloadEmpty": "Boş",
+  "sch.deletePlanLink": "Planı sil"
 }

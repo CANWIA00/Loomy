@@ -6,7 +6,8 @@ import { useLanguage } from "../../contexts/LanguageContext";
 import { useAuth } from "../../contexts/AuthContext";
 import { useSchedule } from "./ScheduleContext";
 
-export default function TeamsSection() {
+/** inModal: "Ekipleri yonet" penceresinde (acik, kapat dugmeli); gunluk sayfada artik yer almiyor */
+export default function TeamsSection({ inModal = false, onClose }: { inModal?: boolean; onClose?: () => void }) {
   const { colors } = useTheme();
   const { t } = useLanguage();
   const { user } = useAuth();
@@ -15,7 +16,8 @@ export default function TeamsSection() {
   const [expanded, setExpanded] = useState<Record<number, boolean>>({});
   // Gunluk kullanimda one cikmasin: sayfanin altinda, telefonda kapali baslar.
   const { width } = useWindowDimensions();
-  const [open, setOpen] = useState(width >= 768);
+  const [openState, setOpen] = useState(width >= 768);
+  const open = inModal || openState;
 
   const toggle = (teamId: number) => {
     setExpanded((prev) => ({ ...prev, [teamId]: !prev[teamId] }));
@@ -60,11 +62,12 @@ export default function TeamsSection() {
   };
 
   return (
-    <View className="rounded-2xl border p-4 mb-6" style={{ backgroundColor: colors.bgCard2, borderColor: colors.borderAlt }}>
+    <View className={inModal ? "" : "rounded-2xl border p-4 mb-6"} style={inModal ? undefined : { backgroundColor: colors.bgCard2, borderColor: colors.borderAlt }}>
       <View className={`flex-row items-center justify-between ${open ? "mb-4" : ""}`}>
         <TouchableOpacity
           className="flex-row items-center flex-1"
-          onPress={() => setOpen((v) => !v)}
+          onPress={() => !inModal && setOpen((v) => !v)}
+          disabled={inModal}
           accessibilityRole="button"
           accessibilityState={{ expanded: open }}
         >
@@ -73,7 +76,7 @@ export default function TeamsSection() {
           <View className="ml-2 px-2 py-0.5 rounded-full" style={{ backgroundColor: colors.primary + "20" }}>
             <Text className="text-xs font-semibold" style={{ color: colors.primary }}>{teams.length}</Text>
           </View>
-          <Ionicons name={open ? "chevron-up" : "chevron-down"} size={16} color={colors.textMuted} style={{ marginLeft: 6 }} />
+          {inModal ? null : <Ionicons name={open ? "chevron-up" : "chevron-down"} size={16} color={colors.textMuted} style={{ marginLeft: 6 }} />}
         </TouchableOpacity>
         {isAdmin && (
           <TouchableOpacity
@@ -85,6 +88,11 @@ export default function TeamsSection() {
             <Text className="text-xs font-medium ml-1" style={{ color: colors.primary }}>{t("sch.newTeam")}</Text>
           </TouchableOpacity>
         )}
+        {inModal && onClose ? (
+          <TouchableOpacity className="ml-3" onPress={onClose} accessibilityLabel={t("common.close")}>
+            <Ionicons name="close" size={24} color={colors.textMuted} />
+          </TouchableOpacity>
+        ) : null}
       </View>
 
       {!open && teams.length > 0 ? null : teams.length === 0 ? (

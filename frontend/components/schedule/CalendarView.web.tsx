@@ -83,9 +83,63 @@ function EmptyTeams() {
   );
 }
 
+const HINT_KEY = "loomy.sch.boardHintSeen";
+/** Surukle-birak ipucu: ilk kullanimda gorunur, "Anladim" deyince bir daha cikmaz */
 function Hint({ text }: { text: string }) {
   const { colors } = useTheme();
-  return <Text className="text-[11px] mt-2 px-1" style={{ color: colors.textMuted }}>{text}</Text>;
+  const { t } = useLanguage();
+  const [seen, setSeen] = useState(() => {
+    try {
+      return window.localStorage.getItem(HINT_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  if (seen) return null;
+  return (
+    <View className="flex-row items-start mt-2 rounded-xl px-3 py-2" style={{ backgroundColor: colors.primary + "14" }}>
+      <Text className="text-xs flex-1" style={{ color: colors.text, lineHeight: 18 }}>{text}</Text>
+      <Text
+        className="text-xs font-semibold ml-3"
+        style={{ color: colors.primary }}
+        onPress={() => {
+          try {
+            window.localStorage.setItem(HINT_KEY, "1");
+          } catch {}
+          setSeen(true);
+        }}
+        accessibilityRole="button"
+      >
+        {t("sch.hintGotIt")}
+      </Text>
+    </View>
+  );
+}
+
+/** Ekip satirindaki gunluk yuk: "3 is · 5 sa" */
+function useWorkload() {
+  const { t } = useLanguage();
+  return (list: Appointment[]) => {
+    if (!list.length) return t("sch.workloadEmpty");
+    const min = list.reduce((sum, a) => sum + durMinOf(a), 0);
+    const h = Math.floor(min / 60);
+    const m = min % 60;
+    const dur = [h ? `${h} ${t("dur.h")}` : "", m ? `${m} ${t("dur.m")}` : ""].filter(Boolean).join(" ");
+    return t("sch.workload", { n: String(list.length), h: dur });
+  };
+}
+
+function TeamLabel({ row, sub, sticky, width }: { row: Row; sub: string; sticky: CSSProperties; width: number }) {
+  const { colors } = useTheme();
+  return (
+    <div style={{ ...sticky, width, flexShrink: 0, display: "flex", alignItems: "center", gap: 8, padding: "0 10px", borderRight: `1px solid ${colors.border}`, boxShadow: `inset 3px 0 0 ${row.color}`, boxSizing: "border-box" }}>
+      <span style={{ width: 8, height: 8, borderRadius: 4, background: row.color, flexShrink: 0 }} />
+      <div style={{ minWidth: 0 }}>
+        <div style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: row.orphan ? colors.textSecondary : colors.text }}>{row.name}</div>
+        <div style={{ fontSize: 11, color: colors.textSecondary, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{sub}</div>
+      </div>
+    </div>
+  );
 }
 
 // ---------------------------------------------------------------- Gun gorunumu
@@ -115,8 +169,8 @@ function DayBoard() {
   const rows = useRows(appts);
   const { ref, width } = useWidth<HTMLDivElement>();
 
-  const LABEL_W = isPhone ? 92 : 148;
-  const ROW_H = 58;
+  const LABEL_W = isPhone ? 108 : 156;
+  const ROW_H = 60;
   const HEAD_H = 28;
   const minHourW = isPhone ? 52 : 40;
   const trackW = Math.max(width - LABEL_W - 2, (DAY_MIN / 60) * minHourW);
@@ -125,6 +179,9 @@ function DayBoard() {
   const [drag, setDrag] = useState<DragInfo | null>(null);
   const dragRef = useRef<DragInfo | null>(null);
   const [dropHover, setDropHover] = useState<{ team: number; min: number } | null>(null);
+  // Fare bos yerin uzerindeyken "+ saat" hayaleti (tiklanabilecegini gostermek icin)
+  const [hoverAdd, setHoverAdd] = useState<{ team: number; min: number } | null>(null);
+  const workload = useWorkload();
   const [now, setNow] = useState(new Date());
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 60000);
@@ -242,7 +299,7 @@ function DayBoard() {
               <div style={{ ...sticky, width: LABEL_W, flexShrink: 0, borderRight: `1px solid ${colors.border}` }} />
               <div style={{ position: "relative", width: trackW }}>
                 {hours.map((h, i) => (
-                  <div key={h} style={{ position: "absolute", left: i * hourW + 4, top: 7, fontSize: 11, color: colors.textMuted }}>
+                  <div key={h} style={{ position: "absolute", left: i * hourW + 4, top: 7, fontSize: 11, color: colors.textSecondary }}>
                     {pad(h)}:00
                   </div>
                 ))}
@@ -254,19 +311,26 @@ function DayBoard() {
               const hover = dropHover?.team === row.id ? dropHover : null;
               return (
                 <div key={row.id} data-team-row={row.id} style={{ display: "flex", height: ROW_H, borderBottom: `1px solid ${colors.border}` }}>
-                  <div style={{ ...sticky, width: LABEL_W, flexShrink: 0, display: "flex", alignItems: "center", gap: 8, padding: "0 10px", borderRight: `1px solid ${colors.border}`, boxShadow: `inset 3px 0 0 ${row.color}` }}>
-                    <span style={{ width: 8, height: 8, borderRadius: 4, background: row.color, flexShrink: 0 }} />
-                    <span style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: row.orphan ? colors.textMuted : colors.text }}>
-                      {row.name}
-                    </span>
-                  </div>
+                  <TeamLabel row={row} sub={workload(rowAppts)} sticky={sticky} width={LABEL_W} />
                   <div
-                    style={{ position: "relative", width: trackW, cursor: isAdmin && !row.orphan ? "copy" : "default", ...grid, backgroundColor: hover ? `${colors.primary}0F` : undefined }}
+                    style={{ position: "relative", width: trackW, cursor: isAdmin && !row.orphan ? "pointer" : "default", ...grid, backgroundColor: hover ? `${colors.primary}0F` : undefined }}
                     onClick={(e) => onTrackClick(e, row)}
+                    onMouseMove={(e) => {
+                      if (!isAdmin || row.orphan || drag) return;
+                      if (e.target !== e.currentTarget) return setHoverAdd(null);
+                      const m = Math.min(Math.floor(minAt(e.clientX, e.currentTarget) / 30) * 30, DAY_MIN - 60);
+                      if (!hoverAdd || hoverAdd.team !== row.id || hoverAdd.min !== m) setHoverAdd({ team: row.id, min: m });
+                    }}
+                    onMouseLeave={() => setHoverAdd(null)}
                     onDragOver={(e) => onTrackDragOver(e, row)}
                     onDragLeave={() => setDropHover(null)}
                     onDrop={(e) => onTrackDrop(e, row)}
                   >
+                    {!hover && !drag && hoverAdd?.team === row.id ? (
+                      <div style={{ position: "absolute", left: hoverAdd.min * ppm + 1, top: 5, bottom: 5, width: 60 * ppm - 2, borderRadius: 8, border: `1px dashed ${colors.primary}88`, background: `${colors.primary}0D`, pointerEvents: "none", fontSize: 11, color: colors.primary, padding: "4px 6px", fontWeight: 600, overflow: "hidden", whiteSpace: "nowrap" }}>
+                        + {minToHHMM(DAY_START_MIN + hoverAdd.min)}
+                      </div>
+                    ) : null}
                     {hover ? (
                       <div style={{ position: "absolute", left: hover.min * ppm, top: 5, bottom: 5, width: 60 * ppm, borderRadius: 6, border: `2px dashed ${colors.primary}`, background: `${colors.primary}14`, pointerEvents: "none", fontSize: 11, color: colors.primary, padding: "2px 6px", fontWeight: 600 }}>
                         {minToHHMM(DAY_START_MIN + hover.min)}
@@ -347,13 +411,16 @@ function Block(props: {
       onPointerUp={props.onUp}
       onPointerCancel={props.onCancel}
       style={{
-        position: "absolute", left: left + 1, top: 5, width: Math.max(width - 2, 18), height: 48,
+        position: "absolute", left: left + 1, top: 5, width: Math.max(width - 2, 18), height: 50,
         borderRadius: 8, background: `${color}24`, borderLeft: `3px solid ${overdue ? colors.danger : color}`,
         padding: "4px 8px", boxSizing: "border-box", overflow: "hidden",
         cursor: editable ? "grab" : "pointer", opacity: faded ? 0.35 : done ? 0.55 : 1,
         touchAction: editable ? "none" : "auto", zIndex: 1,
       }}
     >
+      {narrow ? (
+        <div style={{ fontSize: 11, fontWeight: 700, color: colors.textSecondary, whiteSpace: "nowrap" }}>{a.startTime}</div>
+      ) : null}
       <div style={{ fontSize: 12, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: overdue ? colors.danger : colors.text }}>
         {done ? "✓ " : overdue ? "⚠ " : ""}{a.customerName}
       </div>
@@ -388,10 +455,12 @@ function WeekBoard() {
   const appts = filteredAppointments.filter((a) => a.tarih >= visibleRange.from && a.tarih <= visibleRange.to);
   const rows = useRows(appts);
   const [hoverCell, setHoverCell] = useState<string | null>(null);
+  const [hoverAddCell, setHoverAddCell] = useState<string | null>(null);
+  const workload = useWorkload();
 
   if (rows.length === 0) return <EmptyTeams />;
 
-  const LABEL_W = isPhone ? 84 : 140;
+  const LABEL_W = isPhone ? 100 : 156;
   const MAX_CHIPS = isPhone ? 2 : 3;
   const dayShort = [t("dayShort.sun"), t("dayShort.mon"), t("dayShort.tue"), t("dayShort.wed"), t("dayShort.thu"), t("dayShort.fri"), t("dayShort.sat")];
   const cols = `${LABEL_W}px repeat(${days.length}, minmax(${isPhone ? 96 : 110}px, 1fr))`;
@@ -433,10 +502,12 @@ function WeekBoard() {
 
             {rows.map((row) => (
               <RowCells key={row.id}>
-                <div style={{ ...cellBase, position: "sticky", left: 0, zIndex: 2, background: colors.bgCard2, display: "flex", alignItems: "center", gap: 8, padding: "0 10px", boxShadow: `inset 3px 0 0 ${row.color}` }}>
-                  <span style={{ width: 8, height: 8, borderRadius: 4, background: row.color, flexShrink: 0 }} />
-                  <span style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: row.orphan ? colors.textMuted : colors.text }}>{row.name}</span>
-                </div>
+                <TeamLabel
+                  row={row}
+                  sub={workload(appts.filter((a) => rowOf(rows, a) === row.id))}
+                  sticky={{ ...cellBase, position: "sticky", left: 0, zIndex: 2, background: colors.bgCard2 }}
+                  width={LABEL_W}
+                />
                 {days.map((day) => {
                   const key = `${row.id}|${day}`;
                   const list = appts
@@ -447,6 +518,8 @@ function WeekBoard() {
                     <div
                       key={key}
                       onClick={() => !row.orphan && openNewAppointment(strToDate(day), undefined, row.id)}
+                      onMouseEnter={() => isAdmin && !row.orphan && setHoverAddCell(key)}
+                      onMouseLeave={() => setHoverAddCell((k) => (k === key ? null : k))}
                       onDragOver={(e) => {
                         if (!accepts() || row.orphan) return;
                         e.preventDefault();
@@ -456,7 +529,7 @@ function WeekBoard() {
                       onDrop={(e) => onDrop(e, row, day)}
                       style={{
                         ...cellBase, minHeight: 64, padding: 4, display: "flex", flexDirection: "column", gap: 3,
-                        cursor: isAdmin && !row.orphan ? "copy" : "default",
+                        cursor: isAdmin && !row.orphan ? "pointer" : "default",
                         background: hover ? `${colors.primary}14` : day === todayStr ? `${colors.primary}08` : undefined,
                         outline: hover ? `2px dashed ${colors.primary}` : undefined, outlineOffset: -3,
                       }}
@@ -494,6 +567,11 @@ function WeekBoard() {
                           </div>
                         );
                       })}
+                      {hoverAddCell === key && !hover && list.length < MAX_CHIPS ? (
+                        <div style={{ fontSize: 11, fontWeight: 600, color: colors.primary, border: `1px dashed ${colors.primary}88`, borderRadius: 6, padding: "3px 6px", pointerEvents: "none" }}>
+                          + {t("sch.addHere")}
+                        </div>
+                      ) : null}
                       {list.length > MAX_CHIPS ? (
                         <div
                           onClick={(e) => {

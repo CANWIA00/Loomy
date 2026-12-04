@@ -29,7 +29,7 @@ export interface JobDetail extends Appointment {
 }
 
 export const appointmentApi = {
-  getAll: (opts?: { date?: string; teamId?: number; from?: string; to?: string; page?: number; size?: number }) =>
+  getAll: (opts?: { date?: string; teamId?: number; from?: string; to?: string; status?: string; page?: number; size?: number }) =>
     apiClient.get<Appointment[]>("/appointments", { params: opts }),
 
   create: (data: {
