@@ -66,7 +66,7 @@ export default function ScheduleEventCard({
       if (originalAppointment && (minuteDelta !== 0 || dayDelta !== 0)) {
         const [oh, om] = originalAppointment.startTime.split(":").map(Number);
         const totalMinutes = oh * 60 + om + minuteDelta;
-        const clamped = Math.max(8 * 60, Math.min(22 * 60 + 45, totalMinutes));
+        const clamped = Math.max(0, Math.min(23 * 60 + 45, totalMinutes));
         const newH = String(Math.floor(clamped / 60)).padStart(2, "0");
         const newM = String(clamped % 60).padStart(2, "0");
         const newTime = `${newH}:${newM}`;

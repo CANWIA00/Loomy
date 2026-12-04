@@ -39,6 +39,9 @@ export default function CalendarView() {
 
 function MonthCard() {
   const { colors } = useTheme();
+  const { teams } = useSchedule();
+  // Ekip yokken bos ay izgarasi hicbir sey soylemiyordu
+  if (teams.length === 0) return <EmptyTeams />;
   return (
     <View className="rounded-2xl border overflow-hidden" style={{ backgroundColor: colors.bgCard2, borderColor: colors.borderAlt }}>
       <MonthGrid />
@@ -194,7 +197,9 @@ function DayBoard() {
   const LABEL_W = isPhone ? 108 : 156;
   const ROW_H = 60;
   const HEAD_H = 28;
-  const minHourW = isPhone ? 52 : 40;
+  // 24 saat tek ekrana sigdirilirsa bloklar okunmaz: saat basina en az 56 px (gunduz ~15 saat gorunur),
+  // takvim yatay kayar ve acilista sabaha kaydirilir; gece saatleri sola kaydirinca gorunur
+  const minHourW = isPhone ? 52 : 56;
   const trackW = Math.max(width - LABEL_W - 2, (DAY_MIN / 60) * minHourW);
   const ppm = trackW / DAY_MIN;
 
@@ -205,6 +210,16 @@ function DayBoard() {
   const [hoverAdd, setHoverAdd] = useState<{ team: number; min: number } | null>(null);
   const workload = useWorkload();
   const [now, setNow] = useState(new Date());
+  // Gun degisince saat cizelgesini mesai saatine kaydir
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !width) return;
+    // 07:00'den baslat; o gun daha erken bir is varsa onu da gosterecek kadar sola
+    const earliest = appts.reduce((m, a) => Math.min(m, startMinOf(a)), 7 * 60 + 30);
+    const target = Math.max(0, Math.min(7 * 60, earliest - 30));
+    el.scrollLeft = Math.max(0, target * ppm);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dayStr, width > 0]);
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 60000);
     return () => clearInterval(id);
@@ -276,7 +291,7 @@ function DayBoard() {
     const start = Math.min(DAY_START_MIN + m, DAY_END_MIN - 60);
     const d = new Date(calendarDate);
     d.setHours(Math.floor(start / 60), start % 60, 0, 0);
-    openNewAppointment(d, undefined, row.id);
+    openNewAppointment(d, undefined, row.id, true);
   };
 
   // Planlanacak isler listesinden birakma

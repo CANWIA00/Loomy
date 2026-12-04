@@ -30,7 +30,7 @@ export default function CalendarView() {
   } = useSchedule();
 
   const now = new Date();
-  // Plan yalnizca 08:00-23:00 arasina girilebilir; is saatleri gorunsun
+  // Takvim 24 saat; acilista mesai saatleri gorunsun
   const scrollOffset = Math.min(20 * 60, Math.max(7 * 60 + 45, now.getHours() * 60 + now.getMinutes() - 30));
 
   const months = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"].map((m) => t(`month.${m}`));
@@ -59,7 +59,7 @@ export default function CalendarView() {
           swipeEnabled={false}
           scrollOffsetMinutes={scrollOffset}
           weekStartsOn={1}
-          onPressCell={(d: Date) => openNewAppointment(d)}
+          onPressCell={(d: Date) => openNewAppointment(d, undefined, undefined, true)}
           onPressEvent={openDetailFromEvent}
           renderHeader={TrWeekHeader}
           locale={calendarLocale as any}

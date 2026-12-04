@@ -60,8 +60,12 @@ interface ScheduleContextValue {
   showTeamFilter: () => void;
   closeTeamFilter: () => void;
 
-  /** date saat iceriyorsa (takvimde bir saate dokunuldu) form o saatle acilir; teamId verilirse ekip secili gelir */
-  openNewAppointment: (date?: Date, durationMin?: number, teamId?: number) => void;
+  /** withTime: takvimde bir saate dokunuldu, form o saatle acilir (yoksa 09:00); teamId verilirse ekip secili gelir */
+  openNewAppointment: (date?: Date, durationMin?: number, teamId?: number, withTime?: boolean) => void;
+  /** Ekip yokken plan yapilmak istendi: "Ekip olustur" butonlu pencere */
+  noTeamsPromptVisible: boolean;
+  closeNoTeamsPrompt: () => void;
+  confirmNoTeamsPrompt: () => void;
   appointmentModalVisible: boolean;
   closeAppointmentModal: () => void;
   saveAppointment: () => Promise<void>;
@@ -192,9 +196,9 @@ export interface PendingMove {
   revert?: () => void;
 }
 
-/** Planlar 08:00'de baslar, en gec 23:00'te biter */
-export const DAY_START_MIN = 8 * 60;
-export const DAY_END_MIN = 23 * 60;
+/** Takvim 24 saat: plan 00:00'dan sonra baslar, ayni gun en gec 24:00'te biter (sunucuda sinir yok) */
+export const DAY_START_MIN = 0;
+export const DAY_END_MIN = 24 * 60;
 
 /** "1,5" / "1.5" / "2" -> saat; gecersizse null */
 export const parseHours = (text: string): number | null => {
@@ -257,6 +261,7 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
   const [editingQuoteId, setEditingQuoteId] = useState<number | null>(null);
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
   const [unassignTarget, setUnassignTarget] = useState<Appointment | null>(null);
+  const [noTeamsPromptVisible, setNoTeamsPromptVisible] = useState(false);
   const [moveSaving, setMoveSaving] = useState(false);
   const [customers, setCustomers] = useState<CustomerOption[]>([]);
   const [companyUsers, setCompanyUsers] = useState<CompanyUser[]>([]);
@@ -457,10 +462,10 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const openNewAppointment = useCallback((date?: Date, durationMin?: number, teamId?: number) => {
+  const openNewAppointment = useCallback((date?: Date, durationMin?: number, teamId?: number, withTime?: boolean) => {
     if (!isAdmin) return;
     if (teams.length === 0) {
-      showAlert("error", t("common.warning"), t("sch.errorNoTeams"));
+      setNoTeamsPromptVisible(true);
       return;
     }
     const d = date || new Date();
@@ -470,7 +475,8 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     setCustomerSearch("");
     // Takvimde bir saate dokunulduysa o saat; aksi halde 09:00
     const minutes = d.getHours() * 60 + d.getMinutes();
-    const hasTime = !!date && minutes >= DAY_START_MIN && minutes < DAY_END_MIN;
+    // Gun/hucre tiklamasinda tarih gece yarisi gelir; saat yalnizca saat cizelgesinden secildiyse kullanilir
+    const hasTime = !!date && (withTime || minutes > 0) && minutes < DAY_END_MIN;
     setTimeInput(hasTime ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : "09:00");
     const hours = durationMin && durationMin > 0 ? Math.round((durationMin / 60) * 100) / 100 : 1;
     setSelectedDuration(`${hours}saat`);
@@ -515,7 +521,7 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
   // Atama bekleyen isi randevu penceresiyle atar (ekip, tarih, saat secilir).
   const openAssignJob = (job: Appointment, preset?: { date?: Date; teamId?: number; withTime?: boolean }) => {
     if (teams.length === 0) {
-      showAlert("error", t("common.warning"), t("sch.errorNoTeams"));
+      setNoTeamsPromptVisible(true);
       return;
     }
     const d = preset?.date || new Date();
@@ -846,6 +852,13 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     todayStr,
     awaitingJobs,
     overdueJobs,
+    noTeamsPromptVisible,
+    closeNoTeamsPrompt: () => setNoTeamsPromptVisible(false),
+    confirmNoTeamsPrompt: () => {
+      setNoTeamsPromptVisible(false);
+      setDetailVisible(false);
+      setTeamModalVisible(true);
+    },
     teamsManagerVisible,
     openTeamsManager: () => setTeamsManagerVisible(true),
     closeTeamsManager: () => setTeamsManagerVisible(false),

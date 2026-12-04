@@ -575,7 +575,7 @@
   "sch.errorPersonnelRemove": "Could not remove personnel.",
   "sch.errorCustomerRequired": "Customer selection is required.",
   "sch.errorInvalidTime": "Enter a valid time (HH:MM, e.g. 14:30).",
-  "sch.errorTimeRange": "A plan must start at 08:00 or later and end by 23:00.",
+  "sch.errorTimeRange": "A plan must end on the same day (by 24:00 at the latest).",
   "sch.errorConflict": "Conflict",
   "sch.errorConflictMsg": "\"{name}\" is already scheduled for this team at {time} ({duration}). Choose another time or team.",
   "sch.errorSave": "Operation failed.",
@@ -1249,7 +1249,6 @@
   "sch.errorInvalidDate": "Enter a valid date (DD/MM/YYYY).",
   "sch.errorInvalidDuration": "Duration must be between 0 and 15 hours (e.g. 1.5).",
   "sch.errorTeamSelect": "Please select a team.",
-  "sch.errorNoTeams": "To schedule work, first create a team (Teams button).",
   "sch.noPlanDay": "No plans for this day",
   "sch.noPlan3Days": "No plans in these 3 days",
   "sch.unassignTitle": "Remove from schedule?",
@@ -1288,5 +1287,6 @@
   "sch.overdueHint": "The date has passed and no service form was entered.",
   "sch.formShort": "Form",
   "sch.showAll": "Show all ({n})",
-  "sch.showLess": "Show less"
+  "sch.showLess": "Show less",
+  "sch.createTeam": "Create team"
 }

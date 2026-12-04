@@ -45,6 +45,9 @@ function ScheduleScreenInner() {
     unassignTarget,
     closeUnassign,
     confirmUnassign,
+    noTeamsPromptVisible,
+    closeNoTeamsPrompt,
+    confirmNoTeamsPrompt,
     pendingMove,
     cancelMove,
     confirmMove,
@@ -162,6 +165,18 @@ function ScheduleScreenInner() {
           tone="primary"
           onCancel={cancelMove}
           onConfirm={confirmMove}
+        />
+        <ConfirmModal
+          visible={noTeamsPromptVisible}
+          title={t("sch.noTeamsTitle")}
+          message={t("sch.noTeamsAdmin")}
+          confirmLabel={t("sch.createTeam")}
+          cancelLabel={t("sch.cancel")}
+          loading={false}
+          icon="people-outline"
+          tone="primary"
+          onCancel={closeNoTeamsPrompt}
+          onConfirm={confirmNoTeamsPrompt}
         />
         <ConfirmModal
           visible={!!unassignTarget}
