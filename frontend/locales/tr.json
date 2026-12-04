@@ -1181,7 +1181,7 @@
   "qot.jobScheduledWarning": "Bu teklifin işi takvimde planlanmış durumda; otomatik iptal edilmedi. Gerekirse Plan sayfasından iptal edin.",
   "qot.jobDoneWarning": "Bu teklifin işi tamamlanmış ve servis kaydı oluşturulmuş; iş değiştirilmedi.",
   "sch.awaitingTitle": "Atanmamış servisler",
-  "sch.awaitingEmpty": "Bekleyen servis yok. Kabul edilen teklifler ve tarihi geçip formu girilmemiş servisler burada görünür; teklifsiz bir servis için \"Servis ekle\"yi kullanın.",
+  "sch.awaitingEmpty": "Atanmamış servis yok. Kabul edilen teklifler burada görünür; teklifsiz bir servis için \"Servis ekle\"yi kullanın.",
   "sch.addJob": "Servis ekle",
   "sch.addJobTitle": "Atanmamış servis ekle",
   "sch.addJobHint": "Ekip ve tarih sonra atanır. Örneğin telefonla gelen bir arıza için.",
@@ -1284,8 +1284,9 @@
   "sch.noTeamsAdmin": "Planları ekiplere atamak için önce bir ekip oluşturun.",
   "sch.noTeamsUser": "Yöneticiniz ekip oluşturduğunda planlar burada görünecek.",
   "sch.teamFilterEmpty": "Seçili ekip bulunamadı",
-  "sch.pendingTitle": "Bekleyen servisler",
-  "sch.filterAll": "Tümü",
-  "sch.filterFormPending": "Form bekleyen",
-  "sch.badgeFormPending": "Form bekliyor"
+  "sch.overdueTitle": "Servis formu bekleyenler",
+  "sch.overdueHint": "Tarihi geçti, servis formu girilmedi.",
+  "sch.formShort": "Form",
+  "sch.showAll": "Tümünü göster ({n})",
+  "sch.showLess": "Daha az göster"
 }
