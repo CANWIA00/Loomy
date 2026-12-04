@@ -1181,7 +1181,7 @@
   "qot.jobScheduledWarning": "This quote's job is already scheduled on the calendar and was not cancelled automatically. Cancel it from the Plan page if needed.",
   "qot.jobDoneWarning": "This quote's job is completed and has a service record; the job was not changed.",
   "sch.awaitingTitle": "Unassigned services",
-  "sch.awaitingEmpty": "No pending services. Accepted quotes and past services without a service form appear here; use \"Add service\" for a service without a quote.",
+  "sch.awaitingEmpty": "No unassigned services. Accepted quotes appear here; use \"Add service\" for a service without a quote.",
   "sch.addJob": "Add service",
   "sch.addJobTitle": "Add unassigned service",
   "sch.addJobHint": "Team and date are assigned later. For example, a fault reported by phone.",
@@ -1284,8 +1284,9 @@
   "sch.noTeamsAdmin": "Create a team first to assign plans to it.",
   "sch.noTeamsUser": "Plans will appear here once your admin creates a team.",
   "sch.teamFilterEmpty": "Selected team not found",
-  "sch.pendingTitle": "Pending services",
-  "sch.filterAll": "All",
-  "sch.filterFormPending": "Form pending",
-  "sch.badgeFormPending": "Form pending"
+  "sch.overdueTitle": "Awaiting service form",
+  "sch.overdueHint": "The date has passed and no service form was entered.",
+  "sch.formShort": "Form",
+  "sch.showAll": "Show all ({n})",
+  "sch.showLess": "Show less"
 }

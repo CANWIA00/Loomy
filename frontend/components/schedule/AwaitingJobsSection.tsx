@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { View, Text, TouchableOpacity, ScrollView, Platform } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -10,14 +10,13 @@ import { strToDate, formatIsoDate } from "../../utils/date";
 import { useSchedule } from "./ScheduleContext";
 import { startDrag, endDrag } from "./dragState";
 
-type Filter = "all" | "unassigned" | "form";
-type Item = { kind: "unassigned" | "form"; job: Appointment };
+const FORM_PREVIEW = 3;
 
 /**
- * Bekleyen servisler: tek liste, her kartta durum etiketi.
- * - Atanmamis: ekip/gun bekliyor -> "Ekibe ata" (web'de takvime surukle); seyrek islemler "..." altinda
- * - Form bekliyor: tarihi gecmis, servis formu girilmemis -> "Servis formu olustur"
- * En acil ustte: once form bekleyenler (en eski tarih), sonra en uzun suredir atanmamis olanlar.
+ * Bekleyen isler iki ayri kutuda (farkli asamalar, farkli kisiler):
+ * 1) Servis formu bekleyenler: planlanmis, tarihi gecmis, formu girilmemis -> isi kapatmak.
+ *    Kompakt satirlar (musteri · tarih · ekip + kucuk "Form" butonu); ilk 3, gerisi "Tumunu goster".
+ * 2) Atanmamis servisler: ekip/gun bekliyor -> isi dagitmak. "Ekibe ata" (web'de takvime surukle).
  * sidebar: genis ekranda takvimin yaninda. collapsible: telefonda tek satira kapanir.
  */
 export default function AwaitingJobsSection({ sidebar = false, collapsible = false }: { sidebar?: boolean; collapsible?: boolean }) {
@@ -28,21 +27,13 @@ export default function AwaitingJobsSection({ sidebar = false, collapsible = fal
   const router = useRouter();
   const { awaitingJobs, overdueJobs, openAssignJob, requestCancelJob, openManualJob, openDetail } = useSchedule();
   const [expanded, setExpanded] = useState(!collapsible);
-  const [filter, setFilter] = useState<Filter>("all");
+  const [showAllForms, setShowAllForms] = useState(false);
   const [moreOpen, setMoreOpen] = useState<number | null>(null);
   const canDrag = Platform.OS === "web" && isAdmin;
 
-  const formItems: Item[] = [...overdueJobs]
-    .sort((a, b) => (a.tarih !== b.tarih ? a.tarih.localeCompare(b.tarih) : a.startTime.localeCompare(b.startTime)))
-    .map((job) => ({ kind: "form", job }));
-  const unassignedItems: Item[] = [...awaitingJobs]
-    .sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""))
-    .map((job) => ({ kind: "unassigned", job }));
-  const total = formItems.length + unassignedItems.length;
-  // Suzgec yalnizca iki tur birlikte varken gorunur; biri bitince secili suzgec bos liste gostermesin
-  const showFilters = unassignedItems.length > 0 && formItems.length > 0;
-  const active: Filter = showFilters ? filter : "all";
-  const items = active === "form" ? formItems : active === "unassigned" ? unassignedItems : [...formItems, ...unassignedItems];
+  const formJobs = [...overdueJobs].sort((a, b) => (a.tarih !== b.tarih ? a.tarih.localeCompare(b.tarih) : a.startTime.localeCompare(b.startTime)));
+  const unassigned = [...awaitingJobs].sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
+  const total = formJobs.length + unassigned.length;
 
   const totalOf = (job: Appointment) => {
     const sums: Record<string, number> = {};
@@ -57,101 +48,133 @@ export default function AwaitingJobsSection({ sidebar = false, collapsible = fal
   const daysSince = (iso?: string) => (iso ? Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86400000)) : 0);
   const openServiceForm = (id: number) => router.push({ pathname: "/services", params: { fromJob: String(id) } });
   const dayShort = [t("dayShort.sun"), t("dayShort.mon"), t("dayShort.tue"), t("dayShort.wed"), t("dayShort.thu"), t("dayShort.fri"), t("dayShort.sat")];
-
-  const summary = (
-    <>
-      {unassignedItems.length ? t("sch.sumAwaiting", { n: String(unassignedItems.length) }) : ""}
-      {unassignedItems.length && formItems.length ? "  ·  " : ""}
-      {formItems.length ? <Text style={{ color: colors.danger }}>{t("sch.sumOverdue", { n: String(formItems.length) })}</Text> : null}
-      {total === 0 ? t("sch.queueEmpty") : ""}
-    </>
-  );
+  const twoCol = !sidebar && !collapsible;
 
   // --- Telefonda kapali: tek satir ozet
   if (collapsible && !expanded) {
     return (
       <TouchableOpacity
         className="rounded-2xl border px-4 h-12 mb-4 flex-row items-center"
-        style={{ backgroundColor: colors.bgCard2, borderColor: total ? colors.warning + "66" : colors.borderAlt }}
+        style={{ backgroundColor: colors.bgCard2, borderColor: formJobs.length ? colors.danger + "55" : unassigned.length ? colors.warning + "55" : colors.borderAlt }}
         onPress={() => setExpanded(true)}
         accessibilityRole="button"
         accessibilityState={{ expanded: false }}
       >
         <Ionicons name="hourglass-outline" size={16} color={total ? colors.warning : colors.textMuted} />
-        <Text className="text-sm font-semibold ml-2 flex-1" style={{ color: colors.text }} numberOfLines={1}>{summary}</Text>
+        <Text className="text-sm font-semibold ml-2 flex-1" style={{ color: colors.text }} numberOfLines={1}>
+          {total === 0 ? t("sch.queueEmpty") : null}
+          {unassigned.length ? t("sch.sumAwaiting", { n: String(unassigned.length) }) : null}
+          {unassigned.length && formJobs.length ? "  ·  " : null}
+          {formJobs.length ? <Text style={{ color: colors.danger }}>{t("sch.sumOverdue", { n: String(formJobs.length) })}</Text> : null}
+        </Text>
         <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
       </TouchableOpacity>
     );
   }
 
-  const badge = (kind: Item["kind"]) => {
-    const color = kind === "form" ? colors.danger : colors.warning;
+  const header = (icon: any, color: string, title: string, count: number, right?: ReactNode, onPress?: () => void) => (
+    <View className="flex-row items-center justify-between">
+      <TouchableOpacity className="flex-row items-center flex-1" onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "button" : undefined}>
+        <Ionicons name={icon} size={17} color={color} />
+        <Text className="font-semibold text-[15px] ml-2" style={{ color: colors.text }} numberOfLines={1}>{title}</Text>
+        <View className="ml-2 px-2 py-0.5 rounded-full" style={{ backgroundColor: color + "22" }}>
+          <Text className="text-xs font-semibold" style={{ color }}>{count}</Text>
+        </View>
+        {onPress ? <Ionicons name="chevron-up" size={15} color={colors.textMuted} style={{ marginLeft: 6 }} /> : null}
+      </TouchableOpacity>
+      {right}
+    </View>
+  );
+
+  // ---------------- 1) Servis formu bekleyenler: kompakt satirlar
+  const formRow = (job: Appointment, last: boolean) => {
+    const d = strToDate(job.tarih);
     return (
-      <View className="flex-row items-center px-2 py-0.5 rounded-full" style={{ backgroundColor: color + "1F" }}>
-        <View className="w-1.5 h-1.5 rounded-full mr-1" style={{ backgroundColor: color }} />
-        <Text className="text-[11px] font-semibold" style={{ color }}>{kind === "form" ? t("sch.badgeFormPending") : t("sch.awaitingBadge")}</Text>
+      <View
+        key={job.id}
+        className="flex-row items-center py-2.5"
+        style={[!last && !twoCol ? { borderBottomWidth: 1, borderBottomColor: colors.border } : null, twoCol ? { flexBasis: 300, flexGrow: 1 } : null]}
+      >
+        <View className="w-1.5 h-1.5 rounded-full mr-2.5" style={{ backgroundColor: colors.danger }} />
+        <TouchableOpacity className="flex-1 pr-2" onPress={() => openDetail(job)} accessibilityRole="button" activeOpacity={0.7}>
+          <Text className="text-sm font-semibold" style={{ color: colors.text }} numberOfLines={1}>{job.customerName}</Text>
+          <Text className="text-xs mt-0.5" style={{ color: colors.textSecondary }} numberOfLines={1}>
+            {dayShort[d.getDay()]} {formatIsoDate(job.tarih)} · {job.ekip}
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          className="h-8 px-2.5 rounded-lg flex-row items-center"
+          style={{ backgroundColor: colors.success + "1A" }}
+          onPress={() => openServiceForm(job.id)}
+          accessibilityRole="button"
+          accessibilityLabel={t("sch.createServiceForm")}
+        >
+          <Ionicons name="construct-outline" size={13} color={colors.success} />
+          <Text className="text-xs font-semibold ml-1" style={{ color: colors.success }}>{t("sch.formShort")}</Text>
+        </TouchableOpacity>
       </View>
     );
   };
 
-  const card = ({ kind, job }: Item) => {
-    const form = kind === "form";
+  const shownForms = showAllForms ? formJobs : formJobs.slice(0, FORM_PREVIEW);
+  const formBox = formJobs.length ? (
+    <View className="rounded-2xl border px-4 pt-3.5 pb-2" style={{ backgroundColor: colors.bgCard2, borderColor: colors.danger + "40" }}>
+      {/* Telefonda kapatma oku en ustteki kutuda */}
+      {header("alert-circle-outline", colors.danger, t("sch.overdueTitle"), formJobs.length, undefined, collapsible ? () => setExpanded(false) : undefined)}
+      <Text className="text-xs mt-1 mb-1" style={{ color: colors.textSecondary }}>{t("sch.overdueHint")}</Text>
+      <ScrollView style={{ maxHeight: showAllForms ? 320 : undefined }} nestedScrollEnabled indicatorStyle={colors.indicatorBg as any}>
+        <View className={twoCol ? "flex-row flex-wrap" : ""} style={twoCol ? { columnGap: 24 } : undefined}>
+          {shownForms.map((j, i) => formRow(j, i === shownForms.length - 1))}
+        </View>
+      </ScrollView>
+      {formJobs.length > FORM_PREVIEW ? (
+        <TouchableOpacity className="py-2 items-center" onPress={() => setShowAllForms((v) => !v)} accessibilityRole="button">
+          <Text className="text-xs font-semibold" style={{ color: colors.primary }}>
+            {showAllForms ? t("sch.showLess") : t("sch.showAll", { n: String(formJobs.length) })}
+          </Text>
+        </TouchableOpacity>
+      ) : null}
+    </View>
+  ) : null;
+
+  // ---------------- 2) Atanmamis servisler: kartlar
+  const unassignedCard = (job: Appointment) => {
     const notes = (job.notes || "").split("\n").filter(Boolean);
-    const note = form ? "" : notes.slice(job.quoteId ? 1 : 0).join("  ") || notes[0];
-    const amount = form ? "" : totalOf(job);
+    const note = notes.slice(job.quoteId ? 1 : 0).join("  ") || notes[0];
+    const amount = totalOf(job);
     const days = daysSince(job.createdAt);
     const more = moreOpen === job.id;
-    const draggable = canDrag && !form;
-    const d = form ? strToDate(job.tarih) : null;
-
     const body = (
-      <View className="rounded-xl border p-3" style={{ backgroundColor: colors.bg, borderColor: form ? colors.danger + "55" : colors.border }}>
+      <View className="rounded-xl p-3" style={{ backgroundColor: colors.bg }}>
         <View className="flex-row items-start">
-          {draggable ? (
+          {canDrag ? (
             <View className="mr-2 mt-0.5" accessibilityLabel={t("sch.dragToPlan")}>
               <Ionicons name="reorder-three" size={18} color={colors.textMuted} />
             </View>
           ) : null}
           <TouchableOpacity className="flex-1" onPress={() => openDetail(job)} accessibilityRole="button" activeOpacity={0.7}>
-            <View className="flex-row items-center justify-between gap-2">
-              <Text className="text-sm font-semibold flex-1" style={{ color: colors.text }} numberOfLines={1}>{job.customerName}</Text>
-              {badge(kind)}
+            <View className="flex-row items-center gap-2">
+              <Text className="text-sm font-semibold flex-shrink" style={{ color: colors.text }} numberOfLines={1}>{job.customerName}</Text>
+              {job.quoteId ? (
+                <View className="px-1.5 py-0.5 rounded-md" style={{ backgroundColor: colors.success + "1F" }}>
+                  <Text className="text-[10px] font-semibold" style={{ color: colors.success }}>{t("sch.fromQuote")}</Text>
+                </View>
+              ) : null}
             </View>
-            <Text className="text-xs mt-0.5" style={{ color: colors.textSecondary }} numberOfLines={1}>
-              {form ? `${job.tur} · ${job.ekip}` : job.tur}
-              {!form && job.quoteId ? `  ·  ${t("sch.fromQuote")}` : ""}
-            </Text>
+            <Text className="text-xs mt-0.5" style={{ color: colors.textSecondary }} numberOfLines={1}>{job.tur}</Text>
             {note ? <Text className="text-xs mt-1" style={{ color: colors.textSecondary }} numberOfLines={2}>{note}</Text> : null}
             <View className="flex-row items-center flex-wrap gap-x-3 mt-1.5">
-              {form && d ? (
-                <View className="flex-row items-center">
-                  <Ionicons name="calendar-outline" size={12} color={colors.danger} />
-                  <Text className="text-xs ml-1" style={{ color: colors.danger }}>{dayShort[d.getDay()]} {formatIsoDate(job.tarih)} · {job.startTime}</Text>
-                </View>
-              ) : (
-                <View className="flex-row items-center">
-                  <Ionicons name="time-outline" size={12} color={days >= 3 ? colors.danger : colors.textSecondary} />
-                  <Text className="text-xs ml-1" style={{ color: days >= 3 ? colors.danger : colors.textSecondary }}>
-                    {days === 0 ? t("sch.waitingToday") : t("sch.waitingDays", { n: String(days) })}
-                  </Text>
-                </View>
-              )}
+              <View className="flex-row items-center">
+                <Ionicons name="time-outline" size={12} color={days >= 3 ? colors.danger : colors.textSecondary} />
+                <Text className="text-xs ml-1" style={{ color: days >= 3 ? colors.danger : colors.textSecondary }}>
+                  {days === 0 ? t("sch.waitingToday") : t("sch.waitingDays", { n: String(days) })}
+                </Text>
+              </View>
               {amount ? <Text className="text-xs font-semibold" style={{ color: colors.text }}>{amount}</Text> : null}
             </View>
           </TouchableOpacity>
         </View>
-
-        {form ? (
-          <TouchableOpacity
-            className="h-9 mt-3 rounded-lg flex-row items-center justify-center"
-            style={{ backgroundColor: colors.success }}
-            onPress={() => openServiceForm(job.id)}
-            accessibilityRole="button"
-          >
-            <Ionicons name="construct-outline" size={14} color="white" />
-            <Text className="text-xs font-semibold ml-1.5" style={{ color: "white" }}>{t("sch.createServiceForm")}</Text>
-          </TouchableOpacity>
-        ) : isAdmin ? (
+        {isAdmin ? (
           <>
             <View className="flex-row items-center gap-2 mt-3">
               <TouchableOpacity
@@ -200,12 +223,10 @@ export default function AwaitingJobsSection({ sidebar = false, collapsible = fal
         ) : null}
       </View>
     );
-
-    const key = `${kind}-${job.id}`;
-    if (!draggable) return <View key={key}>{body}</View>;
+    if (!canDrag) return <View key={job.id} style={twoCol ? { flexBasis: 280, flexGrow: 1 } : undefined}>{body}</View>;
     return (
       <div
-        key={key}
+        key={job.id}
         draggable
         onDragStart={(e) => {
           startDrag(job, "awaiting");
@@ -214,38 +235,21 @@ export default function AwaitingJobsSection({ sidebar = false, collapsible = fal
         }}
         onDragEnd={endDrag}
         title={t("sch.dragToPlan")}
-        style={{ cursor: "grab" }}
+        style={{ cursor: "grab", ...(twoCol ? { flexBasis: 280, flexGrow: 1 } : {}) }}
       >
         {body}
       </div>
     );
   };
 
-  const twoCol = !sidebar && !collapsible;
-  const filters: { key: Filter; label: string; n: number }[] = [
-    { key: "all", label: t("sch.filterAll"), n: total },
-    { key: "unassigned", label: t("sch.awaitingBadge"), n: unassignedItems.length },
-    { key: "form", label: t("sch.filterFormPending"), n: formItems.length },
-  ];
-
-  return (
-    <View className={`rounded-2xl border p-4 ${sidebar ? "" : "mb-4"}`} style={{ backgroundColor: colors.bgCard2, borderColor: total ? colors.warning + "66" : colors.borderAlt }}>
-      <View className="flex-row items-center justify-between mb-3">
-        <TouchableOpacity
-          className="flex-row items-center flex-1"
-          onPress={() => collapsible && setExpanded(false)}
-          disabled={!collapsible}
-          accessibilityRole="button"
-        >
-          <Ionicons name="hourglass-outline" size={18} color={total ? colors.warning : colors.textMuted} />
-          <Text className="font-semibold text-base ml-2" style={{ color: colors.text }} numberOfLines={1}>{t("sch.pendingTitle")}</Text>
-          <View className="ml-2 px-2 py-0.5 rounded-full" style={{ backgroundColor: (total ? colors.warning : colors.textMuted) + "22" }}>
-            <Text className="text-xs font-semibold" style={{ color: total ? colors.warning : colors.textMuted }}>{total}</Text>
-          </View>
-          {collapsible ? <Ionicons name="chevron-up" size={16} color={colors.textMuted} style={{ marginLeft: 6 }} /> : null}
-        </TouchableOpacity>
-        {isAdmin && (
-          // Dar sutunda baslik ikiye bolunmesin: yalnizca "+" (aciklama ekran okuyucu ve fare ipucunda)
+  const unassignedBox = (
+    <View className="rounded-2xl border p-4" style={{ backgroundColor: colors.bgCard2, borderColor: unassigned.length ? colors.warning + "55" : colors.borderAlt }}>
+      {header(
+        "hourglass-outline",
+        unassigned.length ? colors.warning : colors.textMuted,
+        t("sch.awaitingTitle"),
+        unassigned.length,
+        isAdmin ? (
           <TouchableOpacity
             className={`flex-row items-center justify-center h-8 ${sidebar ? "w-8" : "px-3"} rounded-lg border border-dashed`}
             style={{ borderColor: colors.primary, backgroundColor: colors.primary + "0A" }}
@@ -257,40 +261,23 @@ export default function AwaitingJobsSection({ sidebar = false, collapsible = fal
             <Ionicons name="add" size={sidebar ? 16 : 14} color={colors.primary} />
             {sidebar ? null : <Text className="text-xs font-medium ml-1" style={{ color: colors.primary }}>{t("sch.addJob")}</Text>}
           </TouchableOpacity>
-        )}
-      </View>
-
-      {/* Iki tur birlikte varsa suzgec; tek tur varken gereksiz kalabalik */}
-      {showFilters ? (
-        <View className="flex-row flex-wrap gap-1.5 mb-3">
-          {filters.map((f) => {
-            const on = active === f.key;
-            return (
-              <TouchableOpacity
-                key={f.key}
-                className="flex-row items-center h-7 px-2.5 rounded-full border"
-                style={{ backgroundColor: on ? colors.primary + "1F" : "transparent", borderColor: on ? colors.primary : colors.border }}
-                onPress={() => setFilter(f.key)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-              >
-                <Text className="text-xs font-medium" style={{ color: on ? colors.primary : colors.textSecondary }}>{f.label}</Text>
-                <Text className="text-xs font-semibold ml-1" style={{ color: on ? colors.primary : colors.textMuted }}>{f.n}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      ) : null}
-
-      {total === 0 ? (
-        <Text className="text-xs" style={{ color: colors.textSecondary }}>{t("sch.awaitingEmpty")}</Text>
+        ) : undefined,
+        collapsible && !formJobs.length ? () => setExpanded(false) : undefined
+      )}
+      {unassigned.length === 0 ? (
+        <Text className="text-xs mt-2" style={{ color: colors.textSecondary }}>{t("sch.awaitingEmpty")}</Text>
       ) : (
-        <ScrollView style={{ maxHeight: sidebar ? 640 : 420 }} nestedScrollEnabled showsVerticalScrollIndicator indicatorStyle={colors.indicatorBg as any}>
-          <View className={twoCol ? "flex-row flex-wrap gap-2" : "gap-2"}>
-            {items.map((it) => (twoCol ? <View key={`${it.kind}-${it.job.id}`} style={{ flexBasis: 280, flexGrow: 1 }}>{card(it)}</View> : card(it)))}
-          </View>
+        <ScrollView className="mt-3" style={{ maxHeight: sidebar ? 560 : 420 }} nestedScrollEnabled showsVerticalScrollIndicator indicatorStyle={colors.indicatorBg as any}>
+          <View className={twoCol ? "flex-row flex-wrap gap-2" : "gap-2"}>{unassigned.map(unassignedCard)}</View>
         </ScrollView>
       )}
+    </View>
+  );
+
+  return (
+    <View className={`gap-3 ${sidebar ? "" : "mb-4"}`}>
+      {formBox}
+      {unassignedBox}
     </View>
   );
 }
