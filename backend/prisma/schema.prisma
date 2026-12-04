@@ -66,6 +66,7 @@ model Company {
   quoteRecords   QuoteRecord[]
   stockItems     StockItem[]
   savedProductNames SavedProductName[]
+  customUnits    CustomUnit[]
   invoices       Invoice[]
   invoiceLines   InvoiceLine[]
   stockTransactions StockTransaction[]
@@ -109,7 +110,8 @@ model ServiceRecord {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  company Company @relation(fields: [companyId], references: [id])
+  company     Company      @relation(fields: [companyId], references: [id])
+  appointment Appointment?
 
   @@index([companyId])
   @@index([customerId])
@@ -201,26 +203,34 @@ model Team {
   @@index([companyId])
 }
 
+// Planlama isi. AWAITING (atama bekliyor: ekip/tarih bos) -> SCHEDULED (takvimde)
+// -> DONE (servis kaydi olusturuldu) | CANCELLED. Kabul edilen tekliften otomatik olusur.
 model Appointment {
   id           Int      @id @default(autoincrement())
   customerName String
   customerId   String?
-  teamName     String
-  teamId       Int
-  date         String
-  startTime    String
-  duration     String
+  teamName     String   @default("")
+  teamId       Int?
+  date         String   @default("")
+  startTime    String   @default("")
+  duration     String   @default("")
   serviceType  String
   notes        String   @default("")
+  status          String  @default("SCHEDULED")
+  quoteId         Int?    @unique
+  serviceRecordId Int?    @unique
   companyId    String
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  company Company @relation(fields: [companyId], references: [id])
-  team    Team    @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  company       Company        @relation(fields: [companyId], references: [id])
+  team          Team?          @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  quote         QuoteRecord?   @relation(fields: [quoteId], references: [id], onDelete: SetNull)
+  serviceRecord ServiceRecord? @relation(fields: [serviceRecordId], references: [id], onDelete: SetNull)
 
   @@index([companyId])
   @@index([teamId])
+  @@index([companyId, status])
 }
 
 model QuoteRecord {
@@ -240,11 +250,15 @@ model QuoteRecord {
   lines         String   @default("[]") // JSON string: [{name, details, quantity, unitPrice, currency, unit}]
   validUntil    String?
   tryRates      String? // JSON string: TCMB rate snapshot at creation time
+  // Teklif durumu: PENDING (bekliyor) | ACCEPTED (kabul) | REJECTED (red)
+  status          String    @default("PENDING")
+  statusUpdatedAt DateTime?
   companyId     String
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  company Company @relation(fields: [companyId], references: [id])
+  company     Company      @relation(fields: [companyId], references: [id])
+  appointment Appointment?
 
   @@index([companyId])
   @@index([customerId])
@@ -287,6 +301,18 @@ model SavedProductName {
 
   @@unique([companyId, name])
   @@index([companyId, name])
+}
+
+// Sirketin ekledigi olcu birimleri (teklif/servis/stok birim secicisinde gorunur).
+model CustomUnit {
+  id        Int      @id @default(autoincrement())
+  name      String
+  companyId String
+  createdAt DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, name])
 }
 
 model StockTransaction {

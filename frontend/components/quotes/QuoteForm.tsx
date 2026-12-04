@@ -1,14 +1,15 @@
 import { useRef, useState, useEffect, useCallback, type ReactNode } from "react";
-import { View, Text, TextInput, TouchableOpacity, Modal, ScrollView, Alert, ActivityIndicator, useWindowDimensions } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, Modal, ScrollView, ActivityIndicator, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../contexts/ThemeContext";
 import { useLanguage } from "../../contexts/LanguageContext";
+import UnitPickerModal from "../UnitPickerModal";
 import { useCurrency } from "../../contexts/CurrencyContext";
 import { useQuotes } from "./QuoteContext";
 import type { Customer } from "../../apiclient/customers";
 import { stockApi, type StockItem } from "../../apiclient/stock";
 import { getCurrentAddress } from "../../utils/location";
-import { formatMoney, round2, KDV_RATE, CURRENCIES, getCurrencySymbol, UNIT_OPTIONS, parseNumericInput } from "./types";
+import { formatMoney, round2, KDV_RATE, CURRENCIES, getCurrencySymbol, parseNumericInput, computeQuoteTotals, type QuoteDateError } from "./types";
 
 const formatRate = (rate: number) =>
   rate.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
@@ -52,17 +53,20 @@ function FieldLabel({ children, required }: { children: ReactNode; required?: bo
 }
 
 function DateField({
-  label, value, onChange, placeholder, quickOptions = [], base = "",
+  label, value, onChange, placeholder, quickOptions = [], base = "", required = false, error = null,
 }: {
   label: string; value: string; onChange: (v: string) => void; placeholder?: string;
   quickOptions?: { label: string; days: number; months: number }[];
   base?: string;
+  required?: boolean;
+  /** Alanin altinda gosterilecek hata metni */
+  error?: string | null;
 }) {
   const { colors } = useTheme();
   return (
     <View className="mb-3 flex-1">
-      <FieldLabel>{label}</FieldLabel>
-      <View className="flex-row items-center border rounded-lg px-2" style={{ backgroundColor: colors.bg, borderColor: colors.border }}>
+      <FieldLabel required={required}>{label}</FieldLabel>
+      <View className="flex-row items-center border rounded-lg px-2" style={{ backgroundColor: colors.bg, borderColor: error ? colors.danger : colors.border }}>
         <TextInput
           className="flex-1 h-11 px-1 text-sm"
           style={{ color: colors.text }}
@@ -82,6 +86,7 @@ function DateField({
           <Ionicons name="calendar-outline" size={20} color={colors.primary} />
         </TouchableOpacity>
       </View>
+      {error ? <Text className="text-[10px] mt-1" style={{ color: colors.danger }}>{error}</Text> : null}
       {quickOptions.length > 0 && (
         <View className="flex-row flex-wrap gap-1.5 mt-1.5">
           {quickOptions.map((opt) => {
@@ -106,7 +111,16 @@ function DateField({
   );
 }
 
-export default function QuoteForm() {
+interface QuoteFormProps {
+  /**
+   * "card": masaustu/sayfa ici kart (baslik ve Kaydet butonlari formun icinde).
+   * "screen": telefonda tam ekran; baslik ve Kaydet cubugu sayfa tarafinda.
+   */
+  variant?: "card" | "screen";
+}
+
+export default function QuoteForm({ variant = "card" }: QuoteFormProps) {
+  const isScreen = variant === "screen";
   const { width } = useWindowDimensions();
   const isDesktop = width >= 768;
   const isWide = width >= 1100;
@@ -139,7 +153,43 @@ export default function QuoteForm() {
     updateNewCustomerForm,
     resetNewCustomerForm,
     createNewCustomer,
+    setResultAlert,
+    scrollRef,
+    errorScrollNonce,
   } = useQuotes();
+
+  // Telefonda musteri iletisim alanlari katlanir (musteri secilince zaten dolar).
+  const [customerDetailsOpen, setCustomerDetailsOpen] = useState(false);
+  const collapsibleCustomer = !isDesktop;
+  const showCustomerDetails = !collapsibleCustomer || customerDetailsOpen;
+  const filledCustomerDetails = [form.phone, form.contactPerson, form.subscriberNo, form.email, form.address, form.fax, form.website]
+    .filter((v) => (v || "").trim()).length;
+
+  const dateErrorText = (e: QuoteDateError) =>
+    e === "required" ? t("qot.fieldRequired") : e === "invalid" ? t("qot.errDateInvalidField") : e === "beforeDocument" ? t("qot.errBeforeDocumentField") : null;
+  const lineFieldErrors = (idx: number) => {
+    const out: string[] = [];
+    if (requiredErrors.quantity.includes(idx)) out.push(t("qot.errQuantityField"));
+    if (requiredErrors.unitPrice.includes(idx)) out.push(t("qot.errUnitPriceField"));
+    return out;
+  };
+
+  // Kaydette eksik alan varsa ilk hatali bolume kaydir (uyari penceresinin arkasinda).
+  const rootYRef = useRef(0);
+  const customerSectionYRef = useRef(0);
+  const datesSectionYRef = useRef(0);
+  const linesSectionYRef = useRef(0);
+  useEffect(() => {
+    if (!errorScrollNonce) return;
+    const sectionY = requiredErrors.customerName
+      ? customerSectionYRef.current
+      : requiredErrors.documentDate || requiredErrors.validUntil
+        ? datesSectionYRef.current
+        : linesSectionYRef.current;
+    const y = Math.max(0, rootYRef.current + sectionY - 12);
+    const id = setTimeout(() => scrollRef.current?.scrollTo({ y, animated: true }), 30);
+    return () => clearTimeout(id);
+  }, [errorScrollNonce]);
 
   const [customerModalOpen, setCustomerModalOpen] = useState(false);
   const [locatingNewAddress, setLocatingNewAddress] = useState(false);
@@ -223,20 +273,7 @@ export default function QuoteForm() {
     addLine();
   };
 
-  const validLines = form.lines.filter((l) => l.name || l.details);
-
-  const currencyGroups: Record<string, { subTotal: number; kdv: number; grandTotal: number }> = {};
-  validLines.forEach((l) => {
-    const cur = l.currency || "TRY";
-    const lineTotal = parseNumericInput(l.quantity) * parseNumericInput(l.unitPrice);
-    if (!currencyGroups[cur]) currencyGroups[cur] = { subTotal: 0, kdv: 0, grandTotal: 0 };
-    currencyGroups[cur].subTotal += lineTotal;
-  });
-  Object.keys(currencyGroups).forEach((cur) => {
-    currencyGroups[cur].subTotal = round2(currencyGroups[cur].subTotal);
-    currencyGroups[cur].kdv = round2(currencyGroups[cur].subTotal * KDV_RATE);
-    currencyGroups[cur].grandTotal = round2(currencyGroups[cur].subTotal + currencyGroups[cur].kdv);
-  });
+  const currencyGroups = computeQuoteTotals(form.lines);
 
   const currencyKeys = Object.keys(currencyGroups);
   const totalTry = currencyKeys.reduce((s, cur) => {
@@ -269,9 +306,9 @@ export default function QuoteForm() {
       updateNewCustomerForm("address", adres);
     } catch (e: any) {
       if (e?.message === "PERMISSION_DENIED") {
-        Alert.alert(t("map.permissionRequired"), t("map.permissionDenied"));
+        setResultAlert({ visible: true, type: "warning", title: t("map.permissionRequired"), message: t("map.permissionDenied") });
       } else {
-        Alert.alert(t("common.error"), t("map.errorLocation"));
+        setResultAlert({ visible: true, type: "error", title: t("common.error"), message: t("map.errorLocation") });
       }
     } finally {
       setLocatingNewAddress(false);
@@ -280,8 +317,12 @@ export default function QuoteForm() {
 
   return (
     <>
-      <View className="rounded-2xl border p-4 mb-6" style={{ backgroundColor: colors.bgCard2, borderColor: colors.borderAlt }}>
-        {(!isDesktop || isEditing) && (
+      <View
+        className={isScreen ? "" : "rounded-2xl border p-4 mb-6"}
+        style={isScreen ? undefined : { backgroundColor: colors.bgCard2, borderColor: colors.borderAlt }}
+        onLayout={(e) => { rootYRef.current = e.nativeEvent.layout.y; }}
+      >
+        {!isScreen && (!isDesktop || isEditing) && (
           <View className="flex-row items-center justify-between mb-3">
             <Text className="font-semibold text-base" style={{ color: colors.text }}>
               {isEditing ? t("qot.editQuote") : t("qot.newQuote")}
@@ -298,7 +339,7 @@ export default function QuoteForm() {
           <Text style={{ color: colors.danger }}>*</Text> {t("qot.requiredHint")}
         </Text>
 
-        <View className="flex-row flex-wrap gap-3">
+        <View className="flex-row flex-wrap gap-3" onLayout={(e) => { customerSectionYRef.current = e.nativeEvent.layout.y; }}>
           <View style={cell(2, 2, 2)}>
             <FieldLabel>{t("qot.quoteTitle")}</FieldLabel>
             <TextInput
@@ -331,7 +372,7 @@ export default function QuoteForm() {
             </TouchableOpacity>
           </View>
 
-          <View style={cell(1, 1, 1)}>
+          <View style={cell(2, 1, 1)}>
             <FieldLabel required>{t("qot.customerName")}</FieldLabel>
             <TextInput
               className="w-full h-10 border rounded-lg px-3 text-sm"
@@ -346,6 +387,29 @@ export default function QuoteForm() {
             )}
           </View>
 
+          {collapsibleCustomer && (
+            <TouchableOpacity
+              style={{ ...cell(2, 2, 2), borderColor: colors.border, backgroundColor: colors.bg }}
+              className="flex-row items-center justify-between h-10 px-3 rounded-lg border"
+              onPress={() => setCustomerDetailsOpen((v) => !v)}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: customerDetailsOpen }}
+            >
+              <View className="flex-row items-center">
+                <Ionicons name="id-card-outline" size={16} color={colors.textSecondary} />
+                <Text className="text-sm font-medium ml-2" style={{ color: colors.text }}>{t("qot.customerDetails")}</Text>
+                {filledCustomerDetails > 0 && (
+                  <View className="ml-2 px-1.5 py-0.5 rounded-full" style={{ backgroundColor: colors.primary + "1A" }}>
+                    <Text className="text-[10px] font-semibold" style={{ color: colors.primary }}>{t("qot.customerDetailsFilled", { n: String(filledCustomerDetails) })}</Text>
+                  </View>
+                )}
+              </View>
+              <Ionicons name={customerDetailsOpen ? "chevron-up" : "chevron-down"} size={16} color={colors.textMuted} />
+            </TouchableOpacity>
+          )}
+
+          {showCustomerDetails && (
+            <>
           <View style={cell(1, 1, 1)}>
             <FieldLabel>{t("qot.phone")}</FieldLabel>
             <TextInput
@@ -435,10 +499,14 @@ export default function QuoteForm() {
               onChangeText={(v) => updateForm("website", v)}
             />
           </View>
+            </>
+          )}
         </View>
 
-        <View className="flex-row gap-3 mt-3">
+        <View className="flex-row gap-3 mt-3" onLayout={(e) => { datesSectionYRef.current = e.nativeEvent.layout.y; }}>
           <DateField
+            required
+            error={dateErrorText(requiredErrors.documentDate)}
             label={t("qot.documentDate")}
             value={form.documentDate}
             onChange={(v) => updateForm("documentDate", v)}
@@ -446,6 +514,8 @@ export default function QuoteForm() {
             quickOptions={[{ label: t("qot.today"), days: 0, months: 0 }]}
           />
           <DateField
+            required
+            error={dateErrorText(requiredErrors.validUntil)}
             label={t("qot.validUntil")}
             value={form.validUntil}
             onChange={(v) => updateForm("validUntil", v)}
@@ -461,7 +531,7 @@ export default function QuoteForm() {
           />
         </View>
 
-        <View className="mt-3 mb-2">
+        <View className="mt-3 mb-2" onLayout={(e) => { linesSectionYRef.current = e.nativeEvent.layout.y; }}>
           <View className={isTable ? "flex-row items-center justify-between mb-1.5" : ""}>
             <Text className={`text-sm font-semibold ${isTable ? "" : "mb-1.5"}`} style={{ color: colors.text }}>{t("qot.items")}</Text>
             {isTable && (
@@ -480,9 +550,9 @@ export default function QuoteForm() {
             <View className="flex-row items-center gap-1.5 mb-1 px-0.5">
               <Text className="text-[10px] font-medium" style={[{ color: colors.textMuted }, { flex: 1.6, minWidth: 140 }]}>{t("qot.productName")}<RequiredMark /></Text>
               <Text className="text-[10px] font-medium" style={[{ color: colors.textMuted }, { flex: 1, minWidth: 110 }]}>{t("qot.details")}</Text>
-              <Text className="text-[10px] font-medium" style={[{ color: colors.textMuted }, { width: 68 }]}>{t("qot.quantity")}</Text>
+              <Text className="text-[10px] font-medium" style={[{ color: colors.textMuted }, { width: 68 }]}>{t("qot.quantity")}<RequiredMark /></Text>
               <Text className="text-[10px] font-medium" style={[{ color: colors.textMuted }, { width: 76 }]}>{t("qot.unit")}</Text>
-              <Text className="text-[10px] font-medium" style={[{ color: colors.textMuted }, { width: 100 }]}>{t("qot.unitPrice")}</Text>
+              <Text className="text-[10px] font-medium" style={[{ color: colors.textMuted }, { width: 100 }]}>{t("qot.unitPrice")}<RequiredMark /></Text>
               <Text className="text-[10px] font-medium" style={[{ color: colors.textMuted }, { width: 78 }]}>{t("qot.currency")}</Text>
               <Text className="text-[10px] font-medium text-right" style={[{ color: colors.textMuted }, { width: 100 }]}>{t("qot.total")}</Text>
               <View style={{ width: 32 }} />
@@ -492,8 +562,19 @@ export default function QuoteForm() {
           {form.lines.map((line, idx) => {
             const lineTotal = round2(parseNumericInput(line.quantity) * parseNumericInput(line.unitPrice));
             const nameHasError = requiredErrors.lines.includes(idx);
+            const deleteBtn = (
+              <TouchableOpacity
+                onPress={() => removeLine(idx)}
+                disabled={form.lines.length <= 1}
+                style={{ opacity: form.lines.length <= 1 ? 0.3 : 1, flexShrink: 0 }}
+                className={isTable ? "h-9 w-8 items-center justify-center" : "h-9 w-9 items-center justify-center"}
+              >
+                <Ionicons name="trash-outline" size={18} color={colors.danger} />
+              </TouchableOpacity>
+            );
+
             const nameBlock = (
-              <View className={isTable ? "" : "flex-1"} style={isTable ? { flex: 1.6, minWidth: 140 } : undefined}>
+              <View className={isTable ? "" : "flex-1"} style={isTable ? { flex: 1.6, minWidth: 140 } : { minWidth: 0 }}>
                 {!isTable && (
                   <Text className="text-[10px] font-medium mb-1" style={{ color: colors.textMuted }}>
                     {t("qot.productName")}
@@ -503,7 +584,8 @@ export default function QuoteForm() {
                 <View className="flex-row items-center">
                       <TextInput
                         className="flex-1 h-9 border rounded-lg px-2.5 text-sm"
-                        style={{ backgroundColor: colors.bgCard2, borderColor: nameHasError ? colors.danger : colors.border, color: colors.text }}
+                        // minWidth 0: web'de input'un varsayilan genisligi dar ekranda satiri tasirmasin
+                        style={{ minWidth: 0, backgroundColor: colors.bgCard2, borderColor: nameHasError ? colors.danger : colors.border, color: colors.text }}
                         placeholder={t("qot.productNamePlaceholder")}
                         placeholderTextColor={colors.textMuted}
                         value={line.name}
@@ -525,28 +607,43 @@ export default function QuoteForm() {
                           <Ionicons name="close-circle" size={16} color={colors.textMuted} />
                         </TouchableOpacity>
                       ) : null}
-                      {line.name ? (
+                      {line.name && isTable ? (
                         <TouchableOpacity
                           onPress={() => saveNameFromLine(idx)}
-                          className={isTable ? "h-9 w-7 items-center justify-center ml-0.5" : "h-9 flex-row items-center justify-center gap-1 border rounded-lg px-2 ml-1"}
-                          style={isTable ? undefined : { borderColor: colors.border, backgroundColor: colors.bgCard2 }}
+                          className="h-9 w-7 items-center justify-center ml-0.5"
                           accessibilityRole="button"
                           accessibilityLabel={t("qot.saveName")}
                         >
                           <Ionicons name="bookmark-outline" size={14} color={colors.purple} />
-                          {!isTable && (
-                            <Text className="text-xs font-medium" style={{ color: colors.purple }} numberOfLines={1}>
-                              {t("qot.saveName")}
-                            </Text>
-                          )}
                         </TouchableOpacity>
                       ) : null}
+                      {/* Kart gorunumunde sil butonu ad kutusuyla ayni satirda, hizali durur */}
+                      {!isTable && <View style={{ marginLeft: 4 }}>{deleteBtn}</View>}
                     </View>
+                    {/* Kart gorunumunde (telefon/tablet) buton ad kutusunun altinda durur;
+                        ayni satirda kalinca dar ekranda sil butonunun ustune tasiyordu. */}
+                    {line.name && !isTable ? (
+                      <TouchableOpacity
+                        onPress={() => saveNameFromLine(idx)}
+                        className="self-start h-8 flex-row items-center justify-center gap-1 border rounded-lg px-2.5 mt-1.5"
+                        style={{ borderColor: colors.border, backgroundColor: colors.bgCard2 }}
+                        accessibilityRole="button"
+                        accessibilityLabel={t("qot.saveName")}
+                      >
+                        <Ionicons name="bookmark-outline" size={14} color={colors.purple} />
+                        <Text className="text-xs font-medium" style={{ color: colors.purple }} numberOfLines={1}>
+                          {t("qot.saveName")}
+                        </Text>
+                      </TouchableOpacity>
+                    ) : null}
                     {nameHasError && (
                       <Text className="text-[10px] mt-1" style={{ color: colors.danger }}>
-                        {t("qot.requiredLineName", { n: String(idx + 1) })} {t("qot.fieldRequired")}
+                        {t("qot.fieldRequired")}
                       </Text>
                     )}
+                    {isTable && lineFieldErrors(idx).map((msg) => (
+                      <Text key={msg} className="text-[10px] mt-1" style={{ color: colors.danger }}>{msg}</Text>
+                    ))}
                     {stockSearchIdx === idx && (stockSuggestions.length > 0 || savedNameSuggestions.length > 0) ? (
                       <ScrollView
                         nestedScrollEnabled
@@ -586,16 +683,6 @@ export default function QuoteForm() {
                 </View>
             );
 
-            const deleteBtn = (
-              <TouchableOpacity
-                onPress={() => removeLine(idx)}
-                disabled={form.lines.length <= 1}
-                style={{ opacity: form.lines.length <= 1 ? 0.3 : 1 }}
-                className={isTable ? "h-9 w-8 items-center justify-center" : "h-9 w-9 items-center justify-center"}
-              >
-                <Ionicons name="trash-outline" size={18} color={colors.danger} />
-              </TouchableOpacity>
-            );
 
             if (isTable) {
               return (
@@ -614,7 +701,7 @@ export default function QuoteForm() {
                   <View style={{ width: 68 }}>
                     <TextInput
                       className="w-full h-9 border rounded-lg px-2 text-sm text-right"
-                      style={{ backgroundColor: colors.bgCard2, borderColor: colors.border, color: colors.text }}
+                      style={{ backgroundColor: colors.bgCard2, borderColor: requiredErrors.quantity.includes(idx) ? colors.danger : colors.border, color: colors.text }}
                       keyboardType="decimal-pad"
                       value={line.quantity}
                       onChangeText={(v) => updateLine(idx, "quantity", v)}
@@ -633,7 +720,7 @@ export default function QuoteForm() {
                   <View style={{ width: 100 }}>
                     <TextInput
                       className="w-full h-9 border rounded-lg px-2 text-sm"
-                      style={{ backgroundColor: colors.bgCard2, borderColor: colors.border, color: colors.text }}
+                      style={{ backgroundColor: colors.bgCard2, borderColor: requiredErrors.unitPrice.includes(idx) ? colors.danger : colors.border, color: colors.text }}
                       keyboardType="decimal-pad"
                       value={line.unitPrice}
                       onChangeText={(v) => updateLine(idx, "unitPrice", v)}
@@ -667,9 +754,8 @@ export default function QuoteForm() {
 
             return (
               <View key={idx} className="rounded-xl border p-2.5 mb-2" style={{ backgroundColor: colors.bg, borderColor: colors.borderAlt }}>
-                <View className="flex-row items-center gap-2 mb-2">
+                <View className="flex-row mb-2">
                   {nameBlock}
-                  {deleteBtn}
                 </View>
                 <Text className="text-[10px] font-medium mb-1" style={{ color: colors.textMuted }}>{t("qot.details")}</Text>
                 <TextInput
@@ -684,10 +770,10 @@ export default function QuoteForm() {
                 />
                 <View className="flex-row flex-wrap items-start gap-2">
                   <View className="flex-1" style={{ minWidth: 100, maxWidth: isDesktop ? 150 : undefined }}>
-                    <Text className="text-[10px] font-medium mb-1" style={{ color: colors.textMuted }}>{t("qot.quantity")}</Text>
+                    <Text className="text-[10px] font-medium mb-1" style={{ color: colors.textMuted }}>{t("qot.quantity")}<RequiredMark /></Text>
                     <TextInput
                       className="w-full h-9 border rounded-lg px-2.5 text-sm"
-                      style={{ backgroundColor: colors.bgCard2, borderColor: colors.border, color: colors.text }}
+                      style={{ backgroundColor: colors.bgCard2, borderColor: requiredErrors.quantity.includes(idx) ? colors.danger : colors.border, color: colors.text }}
                       keyboardType="decimal-pad"
                       value={line.quantity}
                       onChangeText={(v) => updateLine(idx, "quantity", v)}
@@ -705,10 +791,10 @@ export default function QuoteForm() {
                     </TouchableOpacity>
                   </View>
                   <View className="flex-1" style={{ minWidth: 120, maxWidth: isDesktop ? 160 : undefined }}>
-                    <Text className="text-[10px] font-medium mb-1" style={{ color: colors.textMuted }}>{t("qot.unitPrice")}</Text>
+                    <Text className="text-[10px] font-medium mb-1" style={{ color: colors.textMuted }}>{t("qot.unitPrice")}<RequiredMark /></Text>
                     <TextInput
                       className="w-full h-9 border rounded-lg px-2.5 text-sm"
-                      style={{ backgroundColor: colors.bgCard2, borderColor: colors.border, color: colors.text }}
+                      style={{ backgroundColor: colors.bgCard2, borderColor: requiredErrors.unitPrice.includes(idx) ? colors.danger : colors.border, color: colors.text }}
                       keyboardType="decimal-pad"
                       value={line.unitPrice}
                       onChangeText={(v) => updateLine(idx, "unitPrice", v)}
@@ -738,6 +824,9 @@ export default function QuoteForm() {
                     )}
                   </View>
                 </View>
+                {lineFieldErrors(idx).map((msg) => (
+                  <Text key={msg} className="text-[10px] mt-1" style={{ color: colors.danger }}>{msg}</Text>
+                ))}
               </View>
             );
           })}
@@ -854,6 +943,7 @@ export default function QuoteForm() {
           />
         </View>
 
+        {!isScreen && (
         <View className="flex-row gap-2 mt-1">
           <TouchableOpacity
             className="h-10 px-4 rounded-lg items-center justify-center"
@@ -873,6 +963,7 @@ export default function QuoteForm() {
             <Text className="font-semibold text-sm" style={{ color: "white" }}>{isEditing ? t("qot.update") : t("common.save")}</Text>
           </TouchableOpacity>
         </View>
+        )}
       </View>
 
       <Modal visible={customerModalOpen} transparent animationType="fade" onRequestClose={() => setCustomerModalOpen(false)}>
@@ -1089,34 +1180,13 @@ export default function QuoteForm() {
         </View>
       </Modal>
 
-      <Modal visible={unitModalIdx !== null} transparent animationType="fade" onRequestClose={() => setUnitModalIdx(null)}>
-        <View className="flex-1 justify-center items-center bg-black/60">
-          <View className="rounded-2xl w-60 p-4" style={{ backgroundColor: colors.bgCard }}>
-            <View className="flex-row items-center justify-between mb-3">
-              <Text className="text-lg font-bold" style={{ color: colors.text }}>{t("qot.unit")}</Text>
-              <TouchableOpacity onPress={() => setUnitModalIdx(null)}>
-                <Ionicons name="close" size={24} color={colors.textMuted} />
-              </TouchableOpacity>
-            </View>
-            {UNIT_OPTIONS.map((u, i, arr) => (
-              <TouchableOpacity
-                key={u}
-                className="flex-row items-center px-3 py-3"
-                style={i < arr.length - 1 ? { borderBottomWidth: 1, borderBottomColor: colors.border } : undefined}
-                onPress={() => {
-                  if (unitModalIdx !== null) updateLine(unitModalIdx, "unit", u);
-                  setUnitModalIdx(null);
-                }}
-              >
-                <Text className="text-sm font-medium flex-1" style={{ color: colors.text }}>{u}</Text>
-                {form.lines[unitModalIdx ?? 0]?.unit === u && (
-                  <Ionicons name="checkmark" size={18} color={colors.primary} />
-                )}
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
-      </Modal>
+      <UnitPickerModal
+        visible={unitModalIdx !== null}
+        title={t("qot.unit")}
+        value={unitModalIdx !== null ? form.lines[unitModalIdx]?.unit : null}
+        onSelect={(u) => { if (unitModalIdx !== null) updateLine(unitModalIdx, "unit", u); }}
+        onClose={() => setUnitModalIdx(null)}
+      />
     </>
   );
 }

@@ -5,6 +5,8 @@ import { useTheme } from "../../contexts/ThemeContext";
 import { useLanguage } from "../../contexts/LanguageContext";
 import { useQuotes } from "./QuoteContext";
 import QuoteActionsMenu from "./modals/QuoteActionsMenu";
+import RowAction from "../RowAction";
+import { QuoteStatusInline, QuoteStatusMenu, QuoteStatusFilterSelect, QuoteJobBadge } from "./QuoteStatus";
 import type { QuoteRecord } from "../../apiclient/quotes";
 import type { QuoteFilter } from "./types";
 import { getCurrencySymbol, round2, formatMoney } from "./types";
@@ -37,14 +39,18 @@ export default function QuoteRecordsSection() {
     handleEdit,
     handleDuplicate,
     setDeleteAlert,
+    statusFilter,
+    createServiceFromQuote,
   } = useQuotes();
+  const [statusMenuRecord, setStatusMenuRecord] = useState<QuoteRecord | null>(null);
+
 
   const totalPages = Math.max(1, Math.ceil(filteredRecords.length / PAGE_SIZE));
   const pagedRecords = filteredRecords.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
 
   useEffect(() => {
     setPage(0);
-  }, [filter, filterDate, filterCustomer]);
+  }, [filter, filterDate, filterCustomer, statusFilter]);
 
   const changePage = (delta: number) => {
     setPage((p) => Math.max(0, Math.min(totalPages - 1, p + delta)));
@@ -73,6 +79,7 @@ export default function QuoteRecordsSection() {
       </View>
 
       <View className="flex-row flex-wrap gap-2 mb-4 items-center">
+        <QuoteStatusFilterSelect />
         {FILTERS.map((f) => (
           <TouchableOpacity
             key={f}
@@ -119,7 +126,8 @@ export default function QuoteRecordsSection() {
             <Text className="w-24 text-xs font-semibold" style={{ color: colors.textSecondary }}>{t("qot.colDate")}</Text>
             <Text className="flex-1 text-xs font-semibold" style={{ color: colors.textSecondary }}>{t("qot.colCustomer")}</Text>
             <Text className="w-28 text-xs font-semibold text-right" style={{ color: colors.textSecondary }}>{t("qot.colTotal")}</Text>
-            <View className="w-44 ml-6" />
+            <Text className="w-28 ml-6 text-xs font-semibold" style={{ color: colors.textSecondary }}>{t("qot.colStatus")}</Text>
+            <View className="w-64 ml-2" />
           </View>
         )}
 
@@ -134,6 +142,8 @@ export default function QuoteRecordsSection() {
               .map((cur) => `${round2(currencyTotals[cur]).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${getCurrencySymbol(cur)}`)
               .join(" · ");
             const savedRates = k.tryRates && k.tryRates.rates && Object.keys(k.tryRates.rates).length ? k.tryRates : null;
+            // Yalnizca TL iceren tekliflerde "≈ ... ₺" satiri ayni tutari tekrarlar; gosterilmez.
+            const hasForeignCurrency = Object.keys(currencyTotals).some((c) => c !== "TRY");
             const totalTry = Object.entries(currencyTotals).reduce((s, [cur, val]) => {
               const conv = savedRates ? convertToTry(val, cur, savedRates) : convertTry(val, cur);
               return conv === null ? s : s + conv;
@@ -144,7 +154,7 @@ export default function QuoteRecordsSection() {
                 className="px-3 py-3 border-b"
                 style={{ borderColor: colors.borderAlt }}
               >
-                <View className="flex-row items-start justify-between">
+                <View className="flex-row items-center justify-between">
                   <View className="flex-1 pr-2">
                     <View className="flex-row items-baseline flex-wrap gap-x-2">
                       <Text className="text-xs font-semibold" style={{ color: colors.textSecondary }}>{k.tarih}</Text>
@@ -157,17 +167,21 @@ export default function QuoteRecordsSection() {
                         {k.title}
                       </Text>
                     ) : null}
+                    <QuoteJobBadge record={k} />
                     <View className="mt-1">
                       <Text className="text-sm" style={{ color: colors.text }} numberOfLines={1}>
                         {totalLabels}
                       </Text>
-                      {totalTry > 0 && (
+                      {hasForeignCurrency && totalTry > 0 && (
                         <Text className="text-[10px] mt-0.5" style={{ color: colors.textMuted }}>
                           ≈ {formatMoney(totalTry)} ₺
                         </Text>
                       )}
                     </View>
                   </View>
+                  {/* Durum ve ⋮ ayni yatay hizada, kartin dikey ortasinda */}
+                  <View className="flex-row items-center gap-3">
+                  <QuoteStatusInline status={k.status} onPress={() => setStatusMenuRecord(k)} />
                   <TouchableOpacity
                     className="w-9 h-9 rounded-lg items-center justify-center"
                     style={{ backgroundColor: colors.bgInput }}
@@ -181,6 +195,7 @@ export default function QuoteRecordsSection() {
                   >
                     <Ionicons name="ellipsis-vertical" size={18} color={colors.textSecondary} />
                   </TouchableOpacity>
+                  </View>
                 </View>
               </View>
             ) : (
@@ -204,31 +219,31 @@ export default function QuoteRecordsSection() {
                   <Text className="text-xs text-right" style={{ color: colors.text }} numberOfLines={1}>
                     {totalLabels}
                   </Text>
-                  {totalTry > 0 && (
+                  {hasForeignCurrency && totalTry > 0 && (
                     <Text className="text-[10px] text-right mt-0.5" style={{ color: colors.textMuted }}>
                       ≈ {formatMoney(totalTry)} ₺
                     </Text>
                   )}
                 </View>
-                <View className="w-44 ml-6 flex-row items-center justify-end gap-2.5">
-                  <TouchableOpacity onPress={() => handleShare(k)}>
-                    <Ionicons name="share-social-outline" size={20} color={colors.purple} />
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={() => handleDuplicate(k)}>
-                    <Ionicons name="copy-outline" size={20} color={colors.textSecondary} />
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={() => setDeleteAlert({ visible: true, record: k })}>
-                    <Ionicons name="trash-outline" size={20} color={colors.danger} />
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={() => handleView(k)}>
-                    <Ionicons name="eye-outline" size={20} color={colors.primary} />
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={() => handleEdit(k)}>
-                    <Ionicons name="create-outline" size={20} color={colors.teal} />
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={() => openQuotePDF(k)}>
-                    <Ionicons name="download-outline" size={20} color={colors.warning} />
-                  </TouchableOpacity>
+                <View className="w-28 ml-6">
+                  <QuoteStatusInline status={k.status} onPress={() => setStatusMenuRecord(k)} />
+                  <QuoteJobBadge record={k} />
+                </View>
+                {/* Tum islemler gorunur; Sil yanlislikla tiklanmasin diye en sonda, ayirici cizgiyle ayri (onay da sorar). */}
+                <View className="w-64 ml-2 flex-row items-center justify-end gap-1">
+                  <RowAction icon="eye-outline" color={colors.primary} label={t("qot.preview")} onPress={() => handleView(k)} />
+                  <RowAction icon="create-outline" color={colors.teal} label={t("common.edit")} onPress={() => handleEdit(k)} />
+                  {/* Servisi tamamlanan teklifte yeni servis formu acilmaz; hizalama bozulmasin diye bos yer */}
+                  {k.job?.status === "DONE" ? (
+                    <View style={{ width: 32, height: 32 }} />
+                  ) : (
+                    <RowAction icon="construct-outline" color={colors.success} label={t("qot.createServiceForm")} onPress={() => createServiceFromQuote(k)} />
+                  )}
+                  <RowAction icon="copy-outline" color={colors.textSecondary} label={t("qot.copy")} onPress={() => handleDuplicate(k)} />
+                  <RowAction icon="download-outline" color={colors.warning} label={t("qot.downloadPdf")} onPress={() => openQuotePDF(k)} />
+                  <RowAction icon="share-social-outline" color={colors.purple} label={t("qot.share")} onPress={() => handleShare(k)} />
+                  <View style={{ width: 1, height: 20, backgroundColor: colors.border, marginHorizontal: 4 }} />
+                  <RowAction icon="trash-outline" color={colors.danger} label={t("common.delete")} onPress={() => setDeleteAlert({ visible: true, record: k })} />
                 </View>
               </View>
             );
@@ -259,6 +274,12 @@ export default function QuoteRecordsSection() {
           </TouchableOpacity>
         </View>
       ) : null}
+
+      <QuoteStatusMenu
+        record={statusMenuRecord}
+        visible={statusMenuRecord !== null}
+        onClose={() => setStatusMenuRecord(null)}
+      />
 
       <QuoteActionsMenu
         record={actionsRecord}

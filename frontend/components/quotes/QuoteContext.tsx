@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Alert, Platform, type ScrollView } from "react-native";
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { Dimensions, Platform, type ScrollView } from "react-native";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import * as Print from "expo-print";
 
 import { generateQuotePDFHtml } from "../QuotePDF";
@@ -8,11 +8,12 @@ import { shareWebPdf, downloadWebPdf } from "../../utils/webPdf";
 import { embedImage } from "../../utils/pdfAssets";
 import { sharePdfFile } from "../../utils/sharePdf";
 import { profileApi } from "../../apiclient/profile";
-import { quoteApi, QuoteRecord } from "../../apiclient/quotes";
+import { quoteApi, QuoteRecord, type QuoteStatus } from "../../apiclient/quotes";
 import { customerApi, Customer } from "../../apiclient/customers";
 import { useLanguage } from "../../contexts/LanguageContext";
+import { useAuth } from "../../contexts/AuthContext";
 import { useCurrency } from "../../contexts/CurrencyContext";
-import { initialQuoteForm, emptyLine, parseNumericInput, initialNewCustomerForm, type QuoteFormData, type QuotePdfData, type QuoteFilter, type NewCustomerFormData } from "./types";
+import { freshQuoteForm, todayDateInput, emptyLine, parseNumericInput, initialNewCustomerForm, type QuoteFormData, type QuotePdfData, type QuoteFilter, type NewCustomerFormData, validateQuoteForm, hasQuoteErrors, NO_QUOTE_ERRORS, type QuoteValidation } from "./types";
 
 interface DeleteAlertState {
   visible: boolean;
@@ -26,12 +27,8 @@ interface ResultAlertState {
   message: string;
 }
 
-export interface RequiredErrors {
-  customerName: boolean;
-  lines: number[];
-}
-
-const NO_REQUIRED_ERRORS: RequiredErrors = { customerName: false, lines: [] };
+export type RequiredErrors = QuoteValidation;
+const NO_REQUIRED_ERRORS: RequiredErrors = NO_QUOTE_ERRORS;
 
 interface QuoteContextValue {
   loading: boolean;
@@ -49,6 +46,14 @@ interface QuoteContextValue {
   handleSave: () => void;
   showForm: boolean;
   setShowForm: (v: boolean) => void;
+  /** Telefonda: yeni teklif icin formu tam ekran acar. */
+  openNewQuote: () => void;
+  /** Telefonda: form ekranini kapatip listeye doner (onay cagiran tarafta). */
+  closeFormScreen: () => void;
+  /** Form, acildigi/yuklendigi andan beri degisti mi? */
+  isFormDirty: () => boolean;
+  /** Kaydette eksik alan varsa artar; form ilk hatali alana kaydirir. */
+  errorScrollNonce: number;
   customerList: Customer[];
   selectedCustomerId: string | null;
   clearCustomerSelection: () => void;
@@ -64,6 +69,17 @@ interface QuoteContextValue {
   resetNewCustomerForm: () => void;
   createNewCustomer: () => void;
   filteredRecords: QuoteRecord[];
+  /** Durum filtresi ("all" = hepsi) ve durum basina teklif sayilari. */
+  statusFilter: QuoteStatus | "all";
+  setStatusFilter: (s: QuoteStatus | "all") => void;
+  statusCounts: Record<QuoteStatus, number>;
+  setQuoteStatus: (record: QuoteRecord, status: QuoteStatus) => Promise<void>;
+  /** Tekliften servis formu: teklif kabul edilir (is planlamaya duser) ve form o ise bagli acilir. */
+  createServiceFromQuote: (record: QuoteRecord) => Promise<void>;
+  /** Musteri kaydi olmayan teklifte kabul/servis oncesi "musteri kaydedilsin mi?" sorusu */
+  customerPrompt: { record: QuoteRecord; action: "accept" | "service" } | null;
+  customerPromptSaving: boolean;
+  resolveCustomerPrompt: (choice: "save" | "skip" | "cancel") => Promise<void>;
   filter: QuoteFilter;
   setFilter: (f: QuoteFilter) => void;
   filterDate: string;
@@ -100,13 +116,25 @@ export function useQuotes() {
 export function QuotesProvider({ children }: { children: ReactNode }) {
   const { t, locale } = useLanguage();
   const { rates } = useCurrency();
-  const [form, setForm] = useState<QuoteFormData>({ ...initialQuoteForm });
+  // Telefonda (768px alti) liste once gelir; form "Yeni Teklif" ile tam ekran acilir.
+  const isPhoneNow = () => Dimensions.get("window").width < 768;
+  const initialFormRef = useRef<QuoteFormData>(freshQuoteForm());
+  const [form, setFormState] = useState<QuoteFormData>(initialFormRef.current);
+  // Formun acildigi/yuklendigi andaki hali: kaydedilmemis degisiklik kontrolu icin.
+  const baselineRef = useRef<string>(JSON.stringify(initialFormRef.current));
+  const loadForm = (f: QuoteFormData) => {
+    baselineRef.current = JSON.stringify(f);
+    setFormState(f);
+  };
+  const setForm = setFormState;
+  const [errorScrollNonce, setErrorScrollNonce] = useState(0);
   const [requiredErrors, setRequiredErrors] = useState<RequiredErrors>({ ...NO_REQUIRED_ERRORS });
   const [records, setRecords] = useState<QuoteRecord[]>([]);
   const [filter, setFilter] = useState<QuoteFilter>("all");
-  const [showForm, setShowForm] = useState(true);
+  const [showForm, setShowForm] = useState(() => !isPhoneNow());
   const [filterDate, setFilterDate] = useState("");
   const [filterCustomer, setFilterCustomer] = useState("");
+  const [statusFilter, setStatusFilter] = useState<QuoteStatus | "all">("all");
   const [customerList, setCustomerList] = useState<Customer[]>([]);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const [customerSelectModal, setCustomerSelectModal] = useState(false);
@@ -125,6 +153,11 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
   const companyLogoRef = useRef<string | null>(null);
   const companyStampRef = useRef<string | null>(null);
   const scrollRef = useRef<ScrollView>(null);
+  // Duzenle/Kopyala sonrasi form sayfanin ustunde dolar; kullanici listede kalmasin diye
+  // forma kaydirilir. Form render edildikten sonra kaydirmak icin kisa gecikme.
+  const scrollToForm = () => {
+    setTimeout(() => scrollRef.current?.scrollTo({ y: 0, animated: true }), 50);
+  };
   const companyInfoRef = useRef<{ name: string; address: string; phone: string; gsm: string; email: string; fax: string; website: string; taxNumber: string }>({
     name: "",
     address: "",
@@ -195,6 +228,14 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
     if (key === "customerName" && value.trim()) {
       setRequiredErrors((prev) => (prev.customerName ? { ...prev, customerName: false } : prev));
     }
+    if (key === "documentDate" || key === "validUntil") {
+      // Tarih hatalari iki alana birden bagli (gecerlilik >= belge tarihi); sadece tarihleri yeniden degerlendir.
+      setRequiredErrors((prev) => {
+        if (!prev.documentDate && !prev.validUntil) return prev;
+        const next = validateQuoteForm({ ...form, [key]: value });
+        return { ...prev, documentDate: prev.documentDate ? next.documentDate : null, validUntil: prev.validUntil ? next.validUntil : null };
+      });
+    }
   };
 
   const updateLine = (index: number, key: "name" | "details" | "quantity" | "unitPrice" | "currency" | "unit", value: string) => {
@@ -208,8 +249,15 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
       });
       return { ...prev, lines };
     });
+    const drop = (arr: number[]) => arr.filter((i) => i !== index);
     if (key === "name" && value.trim()) {
-      setRequiredErrors((prev) => (prev.lines.includes(index) ? { ...prev, lines: prev.lines.filter((i) => i !== index) } : prev));
+      setRequiredErrors((prev) => (prev.lines.includes(index) ? { ...prev, lines: drop(prev.lines) } : prev));
+    }
+    if (key === "quantity" && parseNumericInput(value) > 0) {
+      setRequiredErrors((prev) => (prev.quantity.includes(index) ? { ...prev, quantity: drop(prev.quantity) } : prev));
+    }
+    if (key === "unitPrice" && parseNumericInput(value) > 0) {
+      setRequiredErrors((prev) => (prev.unitPrice.includes(index) ? { ...prev, unitPrice: drop(prev.unitPrice) } : prev));
     }
   };
 
@@ -217,32 +265,41 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
 
   const removeLine = (index: number) => {
     setForm((prev) => ({ ...prev, lines: prev.lines.filter((_, i) => i !== index) }));
+    const shift = (arr: number[]) => arr.filter((i) => i !== index).map((i) => (i > index ? i - 1 : i));
     setRequiredErrors((prev) => ({
       ...prev,
-      lines: prev.lines.filter((i) => i !== index).map((i) => (i > index ? i - 1 : i)),
+      lines: shift(prev.lines),
+      quantity: shift(prev.quantity),
+      unitPrice: shift(prev.unitPrice),
     }));
   };
 
   const handleSave = () => {
-    const customerMissing = !form.customerName.trim();
-    const hasNamedLine = form.lines.some((l) => l.name.trim());
-    const partialLineIndexes = form.lines.reduce<number[]>((acc, l, i) => {
-      const hasAnyValue = !!(l.name.trim() || l.details?.trim() || l.unitPrice.trim());
-      if (hasAnyValue && !l.name.trim()) acc.push(i);
-      return acc;
-    }, []);
-    const lineIndexesToFlag = hasNamedLine || partialLineIndexes.length > 0 ? partialLineIndexes : [0];
-
-    if (customerMissing || lineIndexesToFlag.length > 0) {
-      setRequiredErrors({ customerName: customerMissing, lines: lineIndexesToFlag });
-      const missingLabels: string[] = [];
-      if (customerMissing) missingLabels.push(`• ${t("qot.customerName")}`);
-      lineIndexesToFlag.forEach((i) => missingLabels.push(`• ${t("qot.requiredLineName", { n: String(i + 1) })}`));
+    const errors = validateQuoteForm(form);
+    if (hasQuoteErrors(errors)) {
+      setRequiredErrors(errors);
+      // Eksikler uyari penceresinde listelenir; arkada form ilk hatali alana kayar.
+      setErrorScrollNonce((n) => n + 1);
+      const missing: string[] = [];
+      if (errors.customerName) missing.push(`• ${t("qot.customerName")}`);
+      if (errors.documentDate) missing.push(`• ${t("qot.documentDate")}${errors.documentDate === "invalid" ? ` (${t("qot.errDateInvalid")})` : ""}`);
+      if (errors.validUntil) {
+        const why = errors.validUntil === "invalid" ? t("qot.errDateInvalid") : errors.validUntil === "beforeDocument" ? t("qot.errBeforeDocument") : "";
+        missing.push(`• ${t("qot.validUntil").replace(/:$/, "")}${why ? ` (${why})` : ""}`);
+      }
+      const lineIdx = Array.from(new Set([...errors.lines, ...errors.quantity, ...errors.unitPrice])).sort((x, y) => x - y);
+      lineIdx.forEach((i) => {
+        const parts: string[] = [];
+        if (errors.lines.includes(i)) parts.push(t("qot.productName").toLocaleLowerCase(locale));
+        if (errors.quantity.includes(i)) parts.push(t("qot.quantity").toLocaleLowerCase(locale));
+        if (errors.unitPrice.includes(i)) parts.push(t("qot.unitPrice").toLocaleLowerCase(locale));
+        missing.push(`• ${t("qot.lineN", { n: String(i + 1) })}: ${parts.join(", ")}`);
+      });
       setResultAlert({
         visible: true,
         type: "warning",
-        title: t("qot.warning"),
-        message: `${t("qot.requiredFieldsMissing")}\n${missingLabels.join("\n")}`,
+        title: t("qot.requiredTitle"),
+        message: `${t("qot.requiredFieldsMissing")}\n${missing.join("\n")}`,
       });
       return;
     }
@@ -293,6 +350,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
         setResultAlert({ visible: true, type: "success", title: t("qot.success"), message: t("qot.successCreated") });
       }
       resetForm();
+      if (isPhoneNow()) setShowForm(false);
       fetchRecords();
     } catch {
       setResultAlert({ visible: true, type: "error", title: t("qot.error"), message: t("qot.errorSave") });
@@ -302,7 +360,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
   };
 
   const resetForm = () => {
-    setForm({ ...initialQuoteForm });
+    loadForm(freshQuoteForm());
     setRequiredErrors({ ...NO_REQUIRED_ERRORS });
     setEditingId(null);
     setIsEditing(false);
@@ -313,8 +371,21 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
 
   const handleClear = () => resetForm();
 
+  const isFormDirty = () => JSON.stringify(form) !== baselineRef.current;
+
+  const openNewQuote = () => {
+    resetForm();
+    setShowForm(true);
+    scrollToForm();
+  };
+
+  const closeFormScreen = () => {
+    resetForm();
+    setShowForm(false);
+  };
+
   const handleEdit = (record: QuoteRecord) => {
-    setForm({
+    loadForm({
       title: record.title || "",
       customerName: record.customer || "",
       contactPerson: record.contactPerson || "",
@@ -343,10 +414,11 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
     setIsEditing(true);
     setShowForm(true);
     setRequiredErrors({ ...NO_REQUIRED_ERRORS });
+    scrollToForm();
   };
 
   const handleDuplicate = (record: QuoteRecord) => {
-    setForm({
+    loadForm({
       title: record.title || "",
       customerName: record.customer || "",
       contactPerson: record.contactPerson || "",
@@ -356,8 +428,8 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
       website: record.website || "",
       address: record.adres || "",
       subscriberNo: record.subscriberNo || "",
-      documentDate: "",
-      validUntil: record.validUntil || "",
+      documentDate: todayDateInput(),
+      validUntil: todayDateInput(),
       notes: record.notlar || "",
       lines: record.lines?.length
         ? record.lines.map((l) => ({
@@ -375,10 +447,24 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
     setIsEditing(false);
     setShowForm(true);
     setRequiredErrors({ ...NO_REQUIRED_ERRORS });
+    scrollToForm();
   };
 
   const handledEditIdRef = useRef<string>("");
-  const searchParams = useLocalSearchParams<{ edit?: string }>();
+  const searchParams = useLocalSearchParams<{ edit?: string; view?: string }>();
+  const viewParamId = typeof searchParams.view === "string" ? searchParams.view : "";
+  const handledViewIdRef = useRef("");
+  useEffect(() => {
+    if (!viewParamId || handledViewIdRef.current === viewParamId) return;
+    handledViewIdRef.current = viewParamId;
+    // Liste sayfalanmis olabilir: kayit listede yoksa tek teklif olarak cekilir.
+    const rec = records.find((r) => String(r.id) === viewParamId);
+    if (rec) { handleView(rec); return; }
+    quoteApi.getById(Number(viewParamId)).then((res) => handleView(res.data)).catch(() => {
+      setResultAlert({ visible: true, type: "error", title: t("qot.error"), message: t("qot.errorLoadOne") });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewParamId, records.length]);
   const editParamId = typeof searchParams.edit === "string" ? searchParams.edit : "";
   useEffect(() => {
     if (!editParamId || handledEditIdRef.current === editParamId) return;
@@ -388,7 +474,111 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
     handleEdit(rec);
   }, [editParamId, records, handleEdit]);
 
+  const statusCounts: Record<QuoteStatus, number> = { PENDING: 0, ACCEPTED: 0, REJECTED: 0 };
+  records.forEach((r) => { statusCounts[r.status || "PENDING"] += 1; });
+
+  // Durum degisikligi ekranda hemen gorunur; sunucu hata verirse eski haline doner.
+  // --- Musteri kaydi olmayan teklif: kabul ederken / servis formu acarken sor ---
+  const { user } = useAuth();
+  const canSaveCustomer = user?.role === "ADMIN";
+  const [customerPrompt, setCustomerPrompt] = useState<{ record: QuoteRecord; action: "accept" | "service" } | null>(null);
+  const [customerPromptSaving, setCustomerPromptSaving] = useState(false);
+  const needsCustomerPrompt = (record: QuoteRecord) =>
+    canSaveCustomer && !record.customerId && !!record.customer?.trim();
+
+  const resolveCustomerPrompt = async (choice: "save" | "skip" | "cancel") => {
+    const prompt = customerPrompt;
+    if (!prompt) return;
+    if (choice === "cancel") { setCustomerPrompt(null); return; }
+    let record = prompt.record;
+    let savedName: string | null = null;
+    if (choice === "save") {
+      setCustomerPromptSaving(true);
+      try {
+        const res = await quoteApi.saveCustomer(record.id);
+        record = { ...record, customerId: res.data.customer.id };
+        savedName = res.data.customer.companyName;
+        setRecords((prev) => prev.map((r) => (r.id === record.id ? { ...r, customerId: res.data.customer.id } : r)));
+        if (res.data.created) {
+          customerApi.getAllSimple().then((r) => setCustomerList(r.data)).catch(() => {});
+        }
+      } catch (error: any) {
+        setCustomerPromptSaving(false);
+        setCustomerPrompt(null);
+        setResultAlert({ visible: true, type: "error", title: t("qot.error"), message: error?.response?.data?.message || t("qot.errorSaveCustomer") });
+        return;
+      }
+      setCustomerPromptSaving(false);
+    }
+    setCustomerPrompt(null);
+    if (prompt.action === "accept") await applyQuoteStatus(record, "ACCEPTED", savedName);
+    else await openServiceFromQuote(record);
+  };
+
+  const setQuoteStatus = async (record: QuoteRecord, status: QuoteStatus) => {
+    if (status === "ACCEPTED" && (record.status || "PENDING") !== "ACCEPTED" && needsCustomerPrompt(record)) {
+      setCustomerPrompt({ record, action: "accept" });
+      return;
+    }
+    await applyQuoteStatus(record, status, null);
+  };
+
+  const applyQuoteStatus = async (record: QuoteRecord, status: QuoteStatus, savedCustomer: string | null) => {
+    const previous = record.status || "PENDING";
+    if (previous === status) return;
+    setRecords((prev) => prev.map((r) => (r.id === record.id ? { ...r, status } : r)));
+    try {
+      const res = await quoteApi.setStatus(record.id, status);
+      if (status === "ACCEPTED" && res.job?.status === "AWAITING") {
+        setResultAlert({
+          visible: true, type: "success", title: t("qot.jobCreatedTitle"),
+          message: t("qot.jobCreatedMessage") + (savedCustomer ? "\n\n" + t("qot.customerSavedNote", { name: savedCustomer }) : ""),
+        });
+      } else if (res.jobWarning === "scheduled") {
+        setResultAlert({ visible: true, type: "warning", title: t("qot.warning"), message: t("qot.jobScheduledWarning") });
+      } else if (res.jobWarning === "done") {
+        setResultAlert({ visible: true, type: "warning", title: t("qot.warning"), message: t("qot.jobDoneWarning") });
+      }
+    } catch {
+      setRecords((prev) => prev.map((r) => (r.id === record.id ? { ...r, status: previous } : r)));
+      setResultAlert({ visible: true, type: "error", title: t("qot.error"), message: t("qot.errorStatus") });
+    }
+  };
+
+  const router = useRouter();
+  const createServiceFromQuote = async (record: QuoteRecord) => {
+    // Servisi tamamlanmis teklif: ikinci servis formu acilmaz
+    if (record.job?.status === "DONE") {
+      setResultAlert({ visible: true, type: "warning", title: t("qot.warning"), message: t("qot.jobDoneNoService") });
+      return;
+    }
+    if (needsCustomerPrompt(record)) {
+      setCustomerPrompt({ record, action: "service" });
+      return;
+    }
+    await openServiceFromQuote(record);
+  };
+
+  const openServiceFromQuote = async (record: QuoteRecord) => {
+    // Servis formu olusturmak = musteri teklifi kabul etti. Teklif hemen kabul edilir;
+    // atama bekleyen is olusur ve form o ise bagli acilir. Form kaydedilmezse is
+    // bekleyenlerde kalir, kaydedilirse tamamlanir.
+    if ((record.status || "PENDING") !== "ACCEPTED") {
+      const previous = record.status || "PENDING";
+      setRecords((prev) => prev.map((r) => (r.id === record.id ? { ...r, status: "ACCEPTED" } : r)));
+      try {
+        await quoteApi.setStatus(record.id, "ACCEPTED");
+      } catch {
+        setRecords((prev) => prev.map((r) => (r.id === record.id ? { ...r, status: previous } : r)));
+        setResultAlert({ visible: true, type: "error", title: t("qot.error"), message: t("qot.errorStatus") });
+        return;
+      }
+    }
+    router.push({ pathname: "/services", params: { fromQuote: String(record.id) } });
+  };
+
   const filteredRecords = records.filter((k) => {
+    if (statusFilter !== "all" && (k.status || "PENDING") !== statusFilter) return false;
     if (filterDate && k.tarih !== filterDate) return false;
     if (filterCustomer && !k.customer.toLowerCase().includes(filterCustomer.toLowerCase())) return false;
     if (filter !== "all") {
@@ -464,7 +654,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
         });
       }
     } catch (error) {
-      Alert.alert(t("qot.error"), t("qot.errorPdfCreate") + (error as any).message);
+      setResultAlert({ visible: true, type: "error", title: t("qot.error"), message: t("qot.errorPdfCreate") + (error as any).message });
     }
   };
 
@@ -474,17 +664,25 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
     await performDownloadPDF(pdfData);
   };
 
+  // Web'de on izleme A4 sayfayi (794px) pencere genisligine sigdirarak acar (en fazla %100);
+  // eskiden sabit %50 idi ve masaustunde yazi okunmuyordu. Native WebView davranisi ayni.
+  const initialPreviewZoom = () => {
+    if (Platform.OS !== "web") return 50;
+    const available = Dimensions.get("window").width - 48;
+    return Math.max(30, Math.min(100, Math.floor((available / 794) * 100 / 5) * 5));
+  };
+
   const handleView = async (record: QuoteRecord) => {
     const pdfData = await resolvePdfData(record);
     setPdfPreviewHtml(generateHtml(pdfData));
     setPdfPreviewData(pdfData);
-    setPdfZoom(50);
+    setPdfZoom(initialPreviewZoom());
     setPdfPreviewVisible(true);
   };
 
   const handleDownloadPDF = async () => {
     if (!pdfPreviewData) {
-      Alert.alert(t("qot.error"), t("qot.errorPdfData"));
+      setResultAlert({ visible: true, type: "error", title: t("qot.error"), message: t("qot.errorPdfData") });
       return;
     }
     await performDownloadPDF(pdfPreviewData);
@@ -495,7 +693,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
       await quoteApi.delete(record.id);
       setRecords((prev) => prev.filter((r) => r.id !== record.id));
     } catch {
-      Alert.alert(t("qot.error"), t("qot.errorDelete"));
+      setResultAlert({ visible: true, type: "error", title: t("qot.error"), message: t("qot.errorDelete") });
     }
   };
 
@@ -519,7 +717,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
         });
       }
     } catch (error) {
-      Alert.alert(t("qot.error"), t("qot.errorPdfCreate") + (error as any).message);
+      setResultAlert({ visible: true, type: "error", title: t("qot.error"), message: t("qot.errorPdfCreate") + (error as any).message });
     }
   };
 
@@ -561,7 +759,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
 
   const createNewCustomer = () => {
     if (!newCustomerForm.companyName.trim()) {
-      Alert.alert(t("qot.warning"), t("qot.errorCompanyRequired"));
+      setResultAlert({ visible: true, type: "warning", title: t("qot.warning"), message: t("qot.errorCompanyRequired") });
       return;
     }
     setLoading(true);
@@ -575,7 +773,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
         setNewCustomerModal(false);
       })
       .catch(() => {
-        Alert.alert(t("qot.error"), t("qot.errorCustomerAdd"));
+        setResultAlert({ visible: true, type: "error", title: t("qot.error"), message: t("qot.errorCustomerAdd") });
       })
       .finally(() => setLoading(false));
   };
@@ -584,6 +782,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
     setFilterDate("");
     setFilterCustomer("");
     setFilter("all");
+    setStatusFilter("all");
   };
 
   const value: QuoteContextValue = {
@@ -602,6 +801,10 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
     handleSave,
     showForm,
     setShowForm,
+    openNewQuote,
+    closeFormScreen,
+    isFormDirty,
+    errorScrollNonce,
     customerList,
     selectedCustomerId,
     clearCustomerSelection,
@@ -617,6 +820,14 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
     resetNewCustomerForm,
     createNewCustomer,
     filteredRecords,
+    statusFilter,
+    setStatusFilter,
+    statusCounts,
+    setQuoteStatus,
+    createServiceFromQuote,
+    customerPrompt,
+    customerPromptSaving,
+    resolveCustomerPrompt,
     filter,
     setFilter,
     filterDate,

@@ -1,3 +1,4 @@
+import type { CustomerListFilter } from "./services";
 import apiClient from "./client";
 import type { TryRatesData } from "../utils/currencyRates";
 
@@ -10,8 +11,13 @@ export interface QuoteLine {
   unit: string;
 }
 
+export type QuoteStatus = "PENDING" | "ACCEPTED" | "REJECTED";
+export const QUOTE_STATUSES: QuoteStatus[] = ["PENDING", "ACCEPTED", "REJECTED"];
+
 export interface QuoteRecord {
   id: number;
+  /** Teklif durumu; sunucu tarafinda yonetilir (create/update degistirmez). */
+  status?: QuoteStatus;
   title: string;
   tarih: string;
   customer: string;
@@ -27,6 +33,16 @@ export interface QuoteRecord {
   lines: QuoteLine[];
   validUntil: string;
   tryRates?: TryRatesData | null;
+  /** Planlamadaki bagli is (kabul edilmis tekliflerde) */
+  job?: QuoteJobInfo | null;
+}
+
+export interface QuoteJobInfo {
+  id: number;
+  status: "AWAITING" | "SCHEDULED" | "DONE" | "CANCELLED";
+  date: string;
+  startTime: string;
+  teamName: string;
 }
 
 interface QuoteRecordBackend {
@@ -46,6 +62,8 @@ interface QuoteRecordBackend {
   lines: string;
   validUntil?: string;
   tryRates?: string;
+  status?: string;
+  job?: QuoteJobInfo | null;
 }
 
 function toFrontend(b: QuoteRecordBackend): QuoteRecord {
@@ -71,7 +89,9 @@ function toFrontend(b: QuoteRecordBackend): QuoteRecord {
     notlar: b.notes || "",
     lines,
     validUntil: b.validUntil || "",
+    job: b.job ?? null,
     tryRates,
+    status: (QUOTE_STATUSES as string[]).includes(b.status || "") ? (b.status as QuoteStatus) : "PENDING",
   };
 }
 
@@ -96,8 +116,8 @@ function toBackend(f: Partial<QuoteRecord>): Record<string, any> {
 }
 
 export const quoteApi = {
-  getAll: async (page: number = 0, size: number = 100) => {
-    const res = await apiClient.get<{ content: QuoteRecordBackend[]; totalElements: number; totalPages: number; number: number; size: number }>("/quotes", { params: { page, size } });
+  getAll: async (page: number = 0, size: number = 100, filter?: CustomerListFilter) => {
+    const res = await apiClient.get<{ content: QuoteRecordBackend[]; totalElements: number; totalPages: number; number: number; size: number }>("/quotes", { params: { page, size, ...filter } });
     return {
       ...res,
       data: {
@@ -119,4 +139,25 @@ export const quoteApi = {
 
   delete: (id: number) =>
     apiClient.delete(`/quotes/${id}`),
+
+  /** Musteri kaydi olmayan teklifin musterisini kaydeder (ayni isimde varsa ona baglar). */
+  saveCustomer: (id: number) =>
+    apiClient.post<{ customer: { id: string; companyName: string }; created: boolean }>(`/quotes/${id}/save-customer`),
+
+  /** Tek teklif ve (varsa) planlamadaki isi */
+  getById: async (id: number) => {
+    const res = await apiClient.get<QuoteRecordBackend & {
+      job?: { id: number; status: string; serviceRecordId: number | null } | null;
+    }>(`/quotes/${id}`);
+    return { ...res, data: toFrontend(res.data), job: res.data.job ?? null };
+  },
+
+  /** Durumu degistirir; kabulde planlamada olusan/etkilenen isi de doner. */
+  setStatus: async (id: number, status: QuoteStatus) => {
+    const res = await apiClient.patch<QuoteRecordBackend & {
+      job?: { id: number; status: string } | null;
+      jobWarning?: "scheduled" | "done" | null;
+    }>(`/quotes/${id}/status`, { status });
+    return { ...res, data: toFrontend(res.data), job: res.data.job ?? null, jobWarning: res.data.jobWarning ?? null };
+  },
 };

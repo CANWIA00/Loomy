@@ -9,6 +9,8 @@ import CalendarToolbar from "../../components/schedule/CalendarToolbar";
 import CalendarNavigator from "../../components/schedule/CalendarNavigator";
 import MonthGrid from "../../components/schedule/MonthGrid";
 import PlanList from "../../components/schedule/PlanList";
+import AwaitingJobsSection from "../../components/schedule/AwaitingJobsSection";
+import ManualJobModal from "../../components/schedule/modals/ManualJobModal";
 import ScheduleEventCard from "../../components/schedule/ScheduleEventCard";
 import TrWeekHeader from "../../components/schedule/TrWeekHeader";
 import ConfirmModal from "../../components/schedule/ConfirmModal";
@@ -21,6 +23,7 @@ import TeamDetailModal from "../../components/schedule/modals/TeamDetailModal";
 import DayListModal from "../../components/schedule/modals/DayListModal";
 import AppointmentDetailModal from "../../components/schedule/modals/AppointmentDetailModal";
 import CustomAlert from "../../components/CustomAlert";
+import { formatIsoDate } from "../../utils/date";
 import type { ScheduleEvent } from "../../components/schedule/types";
 
 function ScheduleScreenInner() {
@@ -30,6 +33,7 @@ function ScheduleScreenInner() {
     loading,
     events,
     mode,
+    calendarMode,
     calendarDate,
     appointments,
     containerWidth,
@@ -46,10 +50,19 @@ function ScheduleScreenInner() {
     closeAppointmentDeleteConfirm,
     confirmDeleteAppointment,
     deleteLoading,
+    cancelJobTarget,
+    closeCancelJob,
+    confirmCancelJob,
+    pendingMove,
+    cancelMove,
+    confirmMove,
+    moveSaving,
   } = useSchedule();
 
   const now = new Date();
-  const scrollOffset = now.getHours() * 60 + now.getMinutes() - 30;
+  // Plan yalnizca 08:00-23:00 arasina girilebilir; gece acilinca bos saatler yerine
+  // is saatleri gorunsun (simdiki saat bu araliktaysa ona yakin acilir).
+  const scrollOffset = Math.min(20 * 60, Math.max(7 * 60 + 45, now.getHours() * 60 + now.getMinutes() - 30));
 
   const calendarLocale = {
     monthNames: [t("month.january"), t("month.february"), t("month.march"), t("month.april"), t("month.may"), t("month.june"), t("month.july"), t("month.august"), t("month.september"), t("month.october"), t("month.november"), t("month.december")],
@@ -72,7 +85,7 @@ function ScheduleScreenInner() {
     <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} indicatorStyle={colors.indicatorBg as any}>
       <View className="w-full max-w-6xl mx-auto px-4 pt-4 pb-8">
         <ScreenHeader title={t("sch.title")} subtitle={t("sch.subtitle")} />
-        <TeamsSection />
+        <AwaitingJobsSection />
         <CalendarToolbar />
         <CalendarNavigator />
 
@@ -82,11 +95,12 @@ function ScheduleScreenInner() {
           ) : (
             <Calendar
               date={calendarDate}
-              mode={mode}
+              mode={calendarMode}
               events={events}
               height={500}
               swipeEnabled={false}
               scrollOffsetMinutes={scrollOffset}
+              weekStartsOn={1}
               onPressCell={openNewAppointment}
               onPressEvent={openDetailFromEvent}
               renderHeader={TrWeekHeader}
@@ -104,7 +118,7 @@ function ScheduleScreenInner() {
                     event={event}
                     touchableOpacityProps={touchableOpacityProps}
                     containerWidth={containerWidth}
-                    mode={mode}
+                    mode={calendarMode}
                     originalAppointment={originalAppointment}
                     onDragEnd={handleDragEnd}
                     onPressEvent={openDetailFromEvent}
@@ -130,6 +144,7 @@ function ScheduleScreenInner() {
         </View>
 
         <PlanList />
+        <TeamsSection />
 
         <TeamModal />
         <TeamFilterModal target="calendar" />
@@ -140,6 +155,34 @@ function ScheduleScreenInner() {
         <TeamDetailModal />
         <DayListModal />
         <AppointmentDetailModal />
+        <ManualJobModal />
+        <ConfirmModal
+          visible={!!pendingMove}
+          title={t("sch.moveConfirmTitle")}
+          message={pendingMove ? t("sch.moveConfirmMsg", {
+            name: `${pendingMove.job.customerName} · ${pendingMove.job.tur}`,
+            from: `${formatIsoDate(pendingMove.job.tarih)} ${pendingMove.job.startTime}`,
+            to: `${formatIsoDate(pendingMove.tarih)} ${pendingMove.startTime}`,
+          }) : ""}
+          confirmLabel={t("sch.moveConfirmYes")}
+          cancelLabel={t("sch.cancel")}
+          loading={moveSaving}
+          icon="move-outline"
+          tone="primary"
+          onCancel={cancelMove}
+          onConfirm={confirmMove}
+        />
+        <ConfirmModal
+          visible={!!cancelJobTarget}
+          title={t("sch.cancelJobTitle")}
+          message={t("sch.cancelJobMsg", { name: cancelJobTarget?.customerName || "" })}
+          confirmLabel={t("sch.cancelJobConfirm")}
+          cancelLabel={t("sch.cancel")}
+          loading={false}
+          icon="close-circle-outline"
+          onCancel={closeCancelJob}
+          onConfirm={confirmCancelJob}
+        />
 
         <ConfirmModal
           visible={deleteTeamConfirmVisible}

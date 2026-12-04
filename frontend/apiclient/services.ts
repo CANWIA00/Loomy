@@ -198,9 +198,14 @@ function toBackend(f: Partial<ServiceRecord>): Record<string, any> {
   return data;
 }
 
+export interface CustomerListFilter {
+  customerId?: string;
+  customerName?: string;
+}
+
 export const serviceApi = {
-  getAll: async (page: number = 0, size: number = 50) => {
-    const res = await apiClient.get<{ content: ServiceRecordBackend[]; totalElements: number; totalPages: number; number: number; size: number }>("/services", { params: { page, size } });
+  getAll: async (page: number = 0, size: number = 50, filter?: CustomerListFilter) => {
+    const res = await apiClient.get<{ content: ServiceRecordBackend[]; totalElements: number; totalPages: number; number: number; size: number }>("/services", { params: { page, size, ...filter } });
     return {
       ...res,
       data: {
@@ -210,8 +215,14 @@ export const serviceApi = {
     };
   },
 
-  create: async (data: Omit<ServiceRecord, "id">) => {
-    const res = await apiClient.post<ServiceRecordBackend>("/services", toBackend(data));
+  /** appointmentId: planlama isinden olusturulduysa; is "tamamlandi" olarak isaretlenir. */
+  create: async (data: Omit<ServiceRecord, "id">, opts?: { appointmentId?: number | null; quoteId?: number | null }) => {
+    const body = {
+      ...toBackend(data),
+      ...(opts?.appointmentId ? { appointmentId: opts.appointmentId } : {}),
+      ...(opts?.quoteId ? { quoteId: opts.quoteId } : {}),
+    };
+    const res = await apiClient.post<ServiceRecordBackend>("/services", body);
     return { ...res, data: toFrontend(res.data) };
   },
 
