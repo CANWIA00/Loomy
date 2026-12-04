@@ -1,4 +1,4 @@
-import { View, Text, ActivityIndicator, ScrollView } from "react-native";
+import { View, Text, ActivityIndicator, ScrollView, useWindowDimensions } from "react-native";
 import { useTheme } from "../../contexts/ThemeContext";
 import { useLanguage } from "../../contexts/LanguageContext";
 import { ScheduleProvider, useSchedule } from "../../components/schedule/ScheduleContext";
@@ -17,7 +17,6 @@ import AppointmentModal from "../../components/schedule/modals/AppointmentModal"
 import CustomerSelectModal from "../../components/schedule/modals/CustomerSelectModal";
 import ServiceSelectModal from "../../components/schedule/modals/ServiceSelectModal";
 import TeamDetailModal from "../../components/schedule/modals/TeamDetailModal";
-import DayListModal from "../../components/schedule/modals/DayListModal";
 import AppointmentDetailModal from "../../components/schedule/modals/AppointmentDetailModal";
 import CustomAlert from "../../components/CustomAlert";
 import { formatIsoDate, formatDuration } from "../../utils/date";
@@ -48,6 +47,9 @@ function ScheduleScreenInner() {
     confirmMove,
     moveSaving,
   } = useSchedule();
+  const { width } = useWindowDimensions();
+  // Genis ekranda planlanacak isler takvimin yaninda: isi surukleyip ekibin satirina birakmak icin
+  const wide = width >= 1200;
 
   if (loading) {
     return (
@@ -60,10 +62,10 @@ function ScheduleScreenInner() {
 
   const dur = (d: string) => formatDuration(d, { h: t("dur.h"), m: t("dur.m") });
   const moveTo = pendingMove
-    ? `${formatIsoDate(pendingMove.tarih)} ${pendingMove.startTime}${pendingMove.duration ? ` (${dur(pendingMove.duration)})` : ""}`
+    ? `${formatIsoDate(pendingMove.tarih)} ${pendingMove.startTime}${pendingMove.duration ? ` (${dur(pendingMove.duration)})` : ""}${pendingMove.teamName ? ` · ${pendingMove.teamName}` : ""}`
     : "";
   const moveFrom = pendingMove
-    ? `${formatIsoDate(pendingMove.job.tarih)} ${pendingMove.job.startTime}${pendingMove.duration ? ` (${dur(pendingMove.job.duration)})` : ""}`
+    ? `${formatIsoDate(pendingMove.job.tarih)} ${pendingMove.job.startTime}${pendingMove.duration ? ` (${dur(pendingMove.job.duration)})` : ""}${pendingMove.teamName ? ` · ${pendingMove.job.ekip}` : ""}`
     : "";
 
   // Telefonda gunun isleri (liste) takvimden once: sahada en cok bakilan o
@@ -75,21 +77,36 @@ function ScheduleScreenInner() {
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} indicatorStyle={colors.indicatorBg as any}>
-      <View className="w-full max-w-6xl mx-auto px-4 pt-4 pb-8">
+      <View className={`w-full ${wide ? "max-w-[1440px]" : "max-w-6xl"} mx-auto px-4 pt-4 pb-8`}>
         <ScreenHeader title={t("sch.title")} subtitle={t("sch.subtitle")} />
-        <AwaitingJobsSection />
-        <CalendarToolbar />
-        <CalendarNavigator />
-
-        {isPhone ? (
-          <>
-            <PlanList />
-            {calendar}
-          </>
+        {wide ? (
+          <View className="flex-row gap-4 items-start">
+            <View style={{ width: 320 }}>
+              <AwaitingJobsSection sidebar />
+            </View>
+            <View className="flex-1" style={{ minWidth: 0 }}>
+              <CalendarToolbar />
+              <CalendarNavigator />
+              {calendar}
+              <PlanList />
+            </View>
+          </View>
         ) : (
           <>
-            {calendar}
-            <PlanList />
+            <AwaitingJobsSection />
+            <CalendarToolbar />
+            <CalendarNavigator />
+            {isPhone ? (
+              <>
+                <PlanList />
+                {calendar}
+              </>
+            ) : (
+              <>
+                {calendar}
+                <PlanList />
+              </>
+            )}
           </>
         )}
         <TeamsSection />
@@ -100,7 +117,6 @@ function ScheduleScreenInner() {
         <CustomerSelectModal />
         <ServiceSelectModal />
         <TeamDetailModal />
-        <DayListModal />
         <AppointmentDetailModal />
         <ManualJobModal />
         <ConfirmModal

@@ -577,7 +577,7 @@
   "sch.errorInvalidTime": "Enter a valid time (HH:MM, e.g. 14:30).",
   "sch.errorTimeRange": "A plan must start at 08:00 or later and end by 23:00.",
   "sch.errorConflict": "Conflict",
-  "sch.errorConflictMsg": "\"{name}\" plan is already defined for this team between {time} - {duration}. Choose a different time.",
+  "sch.errorConflictMsg": "\"{name}\" is already scheduled for this team at {time} ({duration}). Choose another time or team.",
   "sch.errorSave": "Operation failed.",
   "sch.errorDrag": "Could not move plan.",
   "sch.errorLoad": "An error occurred while loading data.",
@@ -1261,5 +1261,10 @@
   "sch.calendarHintTouch": "Tap an empty time to add a plan; press and hold a plan, then drag to move it.",
   "sch.prev": "Previous",
   "sch.next": "Next",
-  "sch.serviceFormShort": "Service form"
+  "sch.serviceFormShort": "Service form",
+  "sch.noTeamRow": "No team",
+  "sch.boardHintDay": "Click an empty spot to add a plan for that team. Drag a plan to change its time or team, drag its right edge to extend it. You can drag jobs to schedule from the list onto a team's row.",
+  "sch.boardHintWeek": "Click a cell to add a plan for that team on that day. Drag a plan to another day or team. You can drag jobs to schedule from the list onto a cell. Click a day header for hourly detail.",
+  "sch.openDay": "Open day",
+  "sch.dragToPlan": "Drag onto a team's row in the calendar"
 }

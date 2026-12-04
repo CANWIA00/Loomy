@@ -7,7 +7,7 @@ import { customerApi } from "../../apiclient/customers";
 import { useLanguage } from "../../contexts/LanguageContext";
 import { useAuth } from "../../contexts/AuthContext";
 import { useFocusedPolling } from "../../hooks/useFocusedPolling";
-import { durationToMs, parseSaat, dateToStr, strToDate } from "../../utils/date";
+import { durationToMs, parseSaat, dateToStr, strToDate, formatDuration } from "../../utils/date";
 import { TEAM_COLORS, type CustomerOption, type ScheduleEvent } from "./types";
 
 interface AlertState {
@@ -60,8 +60,8 @@ interface ScheduleContextValue {
   showTeamFilter: () => void;
   closeTeamFilter: () => void;
 
-  /** date saat iceriyorsa (takvimde bir saate dokunuldu) form o saatle acilir */
-  openNewAppointment: (date?: Date, durationMin?: number) => void;
+  /** date saat iceriyorsa (takvimde bir saate dokunuldu) form o saatle acilir; teamId verilirse ekip secili gelir */
+  openNewAppointment: (date?: Date, durationMin?: number, teamId?: number) => void;
   appointmentModalVisible: boolean;
   closeAppointmentModal: () => void;
   saveAppointment: () => Promise<void>;
@@ -135,20 +135,17 @@ interface ScheduleContextValue {
   addLoading: boolean;
   removeLoading: boolean;
 
-  dayListVisible: boolean;
-  dayListDate: Date;
-  dayListAppointments: Appointment[];
-  closeDayList: () => void;
-  openDayList: (date: Date, appts: Appointment[]) => void;
-  addPlanFromDayList: () => void;
+  /** Ay gorunumunde gune dokununca o gunun gun gorunumu */
+  openDay: (date: Date) => void;
 
-  /** Takvimde tasima/boyutlandirma: kontrol edilir, onay sorulur; reddedilirse revert cagrilir */
-  handleDragEnd: (eventId: number, newStartTime: string, newDate: string, opts?: { duration?: string; revert?: () => void }) => void;
+  /** Takvimde tasima/boyutlandirma/ekip degistirme: kontrol edilir, onay sorulur; reddedilirse revert cagrilir */
+  handleDragEnd: (eventId: number, newStartTime: string, newDate: string, opts?: { duration?: string; teamId?: number; revert?: () => void }) => void;
 
   // --- Atama bekleyen isler (kabul edilen teklifler + elle eklenenler) ---
   awaitingJobs: Appointment[];
-  /** Ata: randevu penceresini isin bilgileriyle acar; kaydedince takvime gecer */
-  openAssignJob: (job: Appointment) => void;
+  /** Ata: randevu penceresini isin bilgileriyle acar; kaydedince takvime gecer.
+   *  Takvime surukleyip birakinca birakilan ekip/gun/saat on secili gelir. */
+  openAssignJob: (job: Appointment, preset?: { date?: Date; teamId?: number; withTime?: boolean }) => void;
   assigningJob: boolean;
   cancelJobTarget: Appointment | null;
   requestCancelJob: (job: Appointment) => void;
@@ -182,6 +179,9 @@ export interface PendingMove {
   tarih: string;
   /** Boyutlandirmada yeni sure */
   duration?: string;
+  /** Baska ekibin satirina tasindiysa yeni ekip */
+  teamId?: number;
+  teamName?: string;
   /** Vazgecilirse takvimdeki karti eski yerine dondurur */
   revert?: () => void;
 }
@@ -308,9 +308,6 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
   const [removeLoading, setRemoveLoading] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
 
-  const [dayListVisible, setDayListVisible] = useState(false);
-  const [dayListDate, setDayListDate] = useState(new Date());
-  const [dayListAppointments, setDayListAppointments] = useState<Appointment[]>([]);
 
   const serviceTypes = [
     t("sch.serviceTypes.alarm"), t("sch.serviceTypes.fire"), t("sch.serviceTypes.cctv"), t("sch.serviceTypes.assembly"),
@@ -441,7 +438,7 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const openNewAppointment = useCallback((date?: Date, durationMin?: number) => {
+  const openNewAppointment = useCallback((date?: Date, durationMin?: number, teamId?: number) => {
     if (!isAdmin) return;
     if (teams.length === 0) {
       showAlert("error", t("common.warning"), t("sch.errorNoTeams"));
@@ -460,8 +457,8 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     setSelectedDuration(`${hours}saat`);
     setCustomDurationText(String(hours).replace(".", ","));
     setSelectedService(serviceTypes[0] || "Alarm");
-    // Tek ekip varsa o; birden fazlaysa kullanici bilerek secsin
-    setSelectedTeamId(teams.length === 1 ? teams[0].id : 0);
+    // Ekip satirina tiklandiysa o ekip; tek ekip varsa o; aksi halde kullanici bilerek secsin
+    setSelectedTeamId(teamId || (teams.length === 1 ? teams[0].id : 0));
     setNotlar("");
     setEditingAppointmentId(null);
     setAppointmentModalVisible(true);
@@ -496,22 +493,22 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
   };
 
   // Atama bekleyen isi randevu penceresiyle atar (ekip, tarih, saat secilir).
-  const openAssignJob = (job: Appointment) => {
+  const openAssignJob = (job: Appointment, preset?: { date?: Date; teamId?: number; withTime?: boolean }) => {
     if (teams.length === 0) {
       showAlert("error", t("common.warning"), t("sch.errorNoTeams"));
       return;
     }
-    const d = new Date();
+    const d = preset?.date || new Date();
     setSelectedDate(d);
     setDateInputText(toTrDate(d));
     const found = customers.find((c) => (job.customerId && c.id === job.customerId) || c.companyName === job.customerName);
     setSelectedCustomer(found || (job.customerId ? { id: job.customerId, companyName: job.customerName, contactPerson: "" } : null));
     setCustomerSearch(found ? "" : job.customerName);
-    setTimeInput("09:00");
+    setTimeInput(preset?.withTime ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : "09:00");
     setSelectedDuration("1saat");
     setCustomDurationText("1");
     setSelectedService(job.tur);
-    setSelectedTeamId(teams.length === 1 ? teams[0].id : 0);
+    setSelectedTeamId(preset?.teamId || (teams.length === 1 ? teams[0].id : 0));
     setNotlar(job.notes || "");
     setEditingAppointmentId(job.id);
     setEditingQuoteId(job.quoteId ?? null);
@@ -643,7 +640,7 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     const tarihStr = dateToStr(date);
     const conflict = findConflict(selectedTeamId, tarihStr, newStartMin, newEndMin, editingAppointmentId);
     if (conflict) {
-      showAlert("error", t("sch.errorConflict"), t("sch.errorConflictMsg", { name: conflict.customerName, time: conflict.startTime, duration: conflict.duration }));
+      showAlert("error", t("sch.errorConflict"), t("sch.errorConflictMsg", { name: conflict.customerName, time: conflict.startTime, duration: formatDuration(conflict.duration, { h: t("dur.h"), m: t("dur.m") }) }));
       return;
     }
     try {
@@ -680,7 +677,7 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const handleDragEnd = (eventId: number, newStartTime: string, newDate: string, opts?: { duration?: string; revert?: () => void }) => {
+  const handleDragEnd = (eventId: number, newStartTime: string, newDate: string, opts?: { duration?: string; teamId?: number; revert?: () => void }) => {
     const draggedAppt = appointments.find((a) => a.id === eventId);
     const reject = (title: string, msg: string) => {
       opts?.revert?.();
@@ -695,12 +692,19 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     const newStartMin = newH * 60 + newM;
     const newEndMin = newStartMin + durationToMs(duration) / 60000;
     if (newStartMin < DAY_START_MIN || newEndMin > DAY_END_MIN) return reject(t("common.warning"), t("sch.errorTimeRange"));
-    const conflict = findConflict(draggedAppt.ekipId, newDate, newStartMin, newEndMin, eventId);
+    const newTeam = opts?.teamId && opts.teamId !== draggedAppt.ekipId ? teams.find((x) => x.id === opts.teamId) : undefined;
+    const teamId = newTeam?.id ?? draggedAppt.ekipId;
+    const sameSpot = !newTeam && !opts?.duration && newStartTime === draggedAppt.startTime && newDate === draggedAppt.tarih;
+    if (sameSpot) return opts?.revert?.();
+    const conflict = findConflict(teamId, newDate, newStartMin, newEndMin, eventId);
     if (conflict) {
-      return reject(t("sch.errorConflict"), t("sch.errorConflictMsg", { name: conflict.customerName, time: conflict.startTime, duration: conflict.duration }));
+      return reject(t("sch.errorConflict"), t("sch.errorConflictMsg", { name: conflict.customerName, time: conflict.startTime, duration: formatDuration(conflict.duration, { h: t("dur.h"), m: t("dur.m") }) }));
     }
     // Yanlislikla surukleme olabilir: kaydetmeden once sor.
-    setPendingMove({ job: draggedAppt, startTime: newStartTime, tarih: newDate, duration: opts?.duration, revert: opts?.revert });
+    setPendingMove({
+      job: draggedAppt, startTime: newStartTime, tarih: newDate, duration: opts?.duration,
+      teamId: newTeam?.id, teamName: newTeam?.name, revert: opts?.revert,
+    });
   };
 
   const cancelMove = () => {
@@ -712,7 +716,12 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     if (!move) return;
     setMoveSaving(true);
     try {
-      const patch = { startTime: move.startTime, tarih: move.tarih, ...(move.duration ? { duration: move.duration } : {}) };
+      const patch = {
+        startTime: move.startTime,
+        tarih: move.tarih,
+        ...(move.duration ? { duration: move.duration } : {}),
+        ...(move.teamId ? { ekipId: move.teamId, ekip: move.teamName || "" } : {}),
+      };
       await appointmentApi.update(move.job.id, patch as any);
       setAppointments((prev) => prev.map((a) => (a.id === move.job.id ? { ...a, ...patch } : a)));
       setPendingMove(null);
@@ -791,10 +800,9 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const openDayList = (date: Date, appts: Appointment[]) => {
-    setDayListDate(date);
-    setDayListAppointments(appts);
-    setDayListVisible(true);
+  const openDay = (date: Date) => {
+    setCalendarDate(date);
+    setMode("day");
   };
 
   const value: ScheduleContextValue = {
@@ -938,15 +946,7 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     deleteLoading,
     addLoading,
     removeLoading,
-    dayListVisible,
-    dayListDate,
-    dayListAppointments,
-    closeDayList: () => setDayListVisible(false),
-    openDayList,
-    addPlanFromDayList: () => {
-      setDayListVisible(false);
-      openNewAppointment(dayListDate);
-    },
+    openDay,
     handleDragEnd,
   };
 

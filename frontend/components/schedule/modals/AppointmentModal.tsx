@@ -39,6 +39,7 @@ export default function AppointmentModal() {
     setDateInputText,
     setSelectedDate,
     selectedCustomer,
+    customerSearch,
     timeInput,
     setTimeInput,
     selectedDuration,
@@ -108,7 +109,8 @@ export default function AppointmentModal() {
           disabled={locked}
         >
           <Text className="text-sm flex-1" style={{ color: colors.text }} numberOfLines={1}>
-            {selectedCustomer ? selectedCustomer.companyName : t("sch.selectCustomer")}
+            {/* Kayitli olmayan musteri (orn. telefonla gelen is): adi customerSearch'te */}
+            {selectedCustomer ? selectedCustomer.companyName : customerSearch || t("sch.selectCustomer")}
           </Text>
           <Ionicons name={locked ? "lock-closed-outline" : "chevron-down"} size={16} color={colors.textMuted} />
         </TouchableOpacity>
