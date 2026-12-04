@@ -7,6 +7,7 @@ import { generateQuotePDFHtml } from "../QuotePDF";
 import { shareWebPdf, downloadWebPdf } from "../../utils/webPdf";
 import { embedImage } from "../../utils/pdfAssets";
 import { sharePdfFile } from "../../utils/sharePdf";
+import { quotePdfData, resolveQuotePdfData } from "../../utils/documentPdf";
 import { profileApi } from "../../apiclient/profile";
 import { quoteApi, QuoteRecord, type QuoteStatus } from "../../apiclient/quotes";
 import { customerApi, Customer } from "../../apiclient/customers";
@@ -597,45 +598,10 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
     return true;
   });
 
-  const buildPdfData = (record: QuoteRecord): QuotePdfData => {
-    const savedRates =
-      record.tryRates && record.tryRates.rates && Object.keys(record.tryRates.rates).length ? record.tryRates : null;
-    return {
-    title: record.title || "",
-    customerName: record.customer,
-    contactPerson: record.contactPerson,
-    documentDate: record.tarih,
-    validUntil: record.validUntil,
-    email: record.email,
-    phone: record.telefon,
-    fax: record.fax,
-    website: record.website,
-    address: record.adres,
-    subscriberNo: record.subscriberNo,
-    notes: record.notlar,
-    lines: record.lines || [],
-    companyName: companyInfoRef.current.name,
-    companyAddress: companyInfoRef.current.address,
-    companyPhone: companyInfoRef.current.phone,
-    companyGsm: companyInfoRef.current.gsm,
-    companyEmail: companyInfoRef.current.email,
-    companyFax: companyInfoRef.current.fax,
-    companyWebsite: companyInfoRef.current.website,
-    companyTaxNumber: companyInfoRef.current.taxNumber,
-    companyLogo: companyLogoRef.current,
-    companyStamp: companyStampRef.current,
-    tryRates: savedRates || rates,
-  };
-};
-
-  const resolvePdfData = async (record: QuoteRecord): Promise<QuotePdfData> => {
-    const base = buildPdfData(record);
-    const [companyLogo, companyStamp] = await Promise.all([
-      embedImage(base.companyLogo),
-      embedImage(base.companyStamp),
-    ]);
-    return { ...base, companyLogo, companyStamp };
-  };
+  // Belge verisi ortak fonksiyonlarla uretilir (finans onizlemesi de ayni belgeyi kullanir)
+  const pdfCompany = () => ({ info: companyInfoRef.current, logo: companyLogoRef.current, stamp: companyStampRef.current, technicianSignature: null });
+  const buildPdfData = (record: QuoteRecord): QuotePdfData => quotePdfData(record, pdfCompany(), rates);
+  const resolvePdfData = (record: QuoteRecord): Promise<QuotePdfData> => resolveQuotePdfData(record, pdfCompany(), rates);
 
   const generateHtml = (data: QuotePdfData) =>
     generateQuotePDFHtml(data, t, locale.startsWith("tr") ? "tr" : "en");

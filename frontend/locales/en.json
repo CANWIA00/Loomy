@@ -1302,5 +1302,6 @@
   "pay.srcDirect": "Direct service #{id}",
   "pay.quoteTotal": "Quote: {amount}",
   "pay.quoteDiff": "diff {diff}",
-  "svc.errorLoadOne": "Could not load the service record."
+  "svc.errorLoadOne": "Could not load the service record.",
+  "pay.errorPdf": "Could not create the PDF."
 }
