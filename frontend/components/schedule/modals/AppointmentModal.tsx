@@ -2,7 +2,7 @@ import { View, Text, TouchableOpacity, TextInput, ScrollView, ActivityIndicator 
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../../contexts/ThemeContext";
 import { useLanguage } from "../../../contexts/LanguageContext";
-import { useSchedule } from "../ScheduleContext";
+import { useSchedule, parseHours } from "../ScheduleContext";
 import ModalShell from "../ModalShell";
 
 const formatDateInput = (text: string, setText: (v: string) => void, setDate: (d: Date) => void) => {
@@ -66,19 +66,19 @@ export default function AppointmentModal() {
     setTimeInput(formatted);
   };
 
+  // Sure saat cinsinden; "1,5" ve "1.5" ikisi de kabul edilir (virgul artik silinmiyor)
   const stepDuration = (delta: number) => {
-    const current = parseFloat(customDurationText);
-    const base = isNaN(current) || current <= 0 ? 1 : current;
-    const next = Math.min(24, Math.max(0.5, Math.round((base + delta) * 10) / 10));
-    const text = String(next);
-    setCustomDurationText(text);
-    setSelectedDuration(`${text}saat`);
+    const base = parseHours(customDurationText) ?? 1;
+    const next = Math.min(15, Math.max(0.5, Math.round((base + delta) * 2) / 2));
+    setCustomDurationText(String(next).replace(".", ","));
+    setSelectedDuration(`${next}saat`);
   };
 
   const handleCustomDurationChange = (text: string) => {
-    const cleaned = text.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1");
+    const cleaned = text.replace(/[^0-9.,]/g, "").replace(/([.,].*)[.,]/g, "$1");
     setCustomDurationText(cleaned);
-    setSelectedDuration(cleaned ? `${cleaned}saat` : "1saat");
+    const h = parseHours(cleaned);
+    if (h) setSelectedDuration(`${h}saat`);
   };
 
   const setToday = () => {
@@ -130,10 +130,12 @@ export default function AppointmentModal() {
               maxLength={10}
             />
             <TouchableOpacity
-              className="h-10 w-10 items-center justify-center"
+              className="h-10 px-3 rounded-lg items-center justify-center"
+              style={{ backgroundColor: colors.primary + "15" }}
               onPress={setToday}
+              accessibilityRole="button"
             >
-              <Ionicons name="calendar-outline" size={20} color={colors.primary} />
+              <Text className="text-xs font-semibold" style={{ color: colors.primary }}>{t("sch.today")}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -170,6 +172,7 @@ export default function AppointmentModal() {
               keyboardType="decimal-pad"
               value={customDurationText}
               onChangeText={handleCustomDurationChange}
+              maxLength={5}
             />
             <TouchableOpacity
               className="h-10 w-11 items-center justify-center rounded-lg border"
@@ -179,10 +182,13 @@ export default function AppointmentModal() {
               <Ionicons name="add" size={20} color={colors.primary} />
             </TouchableOpacity>
           </View>
+          <Text className="text-[11px] mt-1" style={{ color: colors.textMuted }}>{t("sch.durationHint")}</Text>
         </View>
 
         <View className="mb-3">
-          <Text className="text-xs font-medium mb-1" style={{ color: colors.textSecondary }}>{t("sch.selectTeam")}</Text>
+          <Text className="text-xs font-medium mb-1" style={{ color: colors.textSecondary }}>
+            {t("sch.selectTeam")}<Text style={{ color: colors.danger }}> *</Text>
+          </Text>
           <View className="flex-row flex-wrap gap-1.5">
             {teams.map((tm) => (
               <TouchableOpacity
@@ -233,8 +239,14 @@ export default function AppointmentModal() {
 
       <View className="flex-row gap-3 mt-4">
         {editingAppointmentId && !assigningJob && !locked ? (
-          <TouchableOpacity onPress={requestDeleteEditing}>
-            <Ionicons name="trash-outline" size={18} color={colors.danger} />
+          <TouchableOpacity
+            className="h-10 px-3 rounded-lg flex-row items-center justify-center"
+            style={{ backgroundColor: colors.danger + "14" }}
+            onPress={requestDeleteEditing}
+            accessibilityRole="button"
+          >
+            <Ionicons name="trash-outline" size={16} color={colors.danger} />
+            <Text className="text-xs font-medium ml-1" style={{ color: colors.danger }}>{t("common.delete")}</Text>
           </TouchableOpacity>
         ) : null}
         <View className="flex-1" />

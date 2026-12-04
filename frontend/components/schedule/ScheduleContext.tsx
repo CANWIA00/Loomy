@@ -5,9 +5,10 @@ import { teamApi, type Team, type CompanyUser } from "../../apiclient/teams";
 import { appointmentApi, type Appointment } from "../../apiclient/appointments";
 import { customerApi } from "../../apiclient/customers";
 import { useLanguage } from "../../contexts/LanguageContext";
+import { useAuth } from "../../contexts/AuthContext";
 import { useFocusedPolling } from "../../hooks/useFocusedPolling";
 import { durationToMs, parseSaat, dateToStr, strToDate } from "../../utils/date";
-import { TEAM_COLORS, type CustomerOption, type PlanFilter, type ScheduleEvent } from "./types";
+import { TEAM_COLORS, type CustomerOption, type ScheduleEvent } from "./types";
 
 interface AlertState {
   visible: boolean;
@@ -37,13 +38,13 @@ interface ScheduleContextValue {
   setMode: (m: Mode) => void;
   calendarDate: Date;
   setCalendarDate: (d: Date) => void;
+  /** Takvim ve plan listesinin ortak ekip filtresi; "" = tum ekipler */
   selectedTeamFilter: string;
   setSelectedTeamFilter: (v: string) => void;
-
-  planFilter: PlanFilter;
-  setPlanFilter: (f: PlanFilter) => void;
-  listTeamFilter: string;
-  setListTeamFilter: (v: string) => void;
+  /** Takvimin o an gosterdigi aralik (YYYY-MM-DD, iki uc dahil); plan listesi de bunu gosterir */
+  visibleRange: { from: string; to: string };
+  /** Plan ekleme/duzenleme/tasima yalnizca yoneticide (sunucu da boyle) */
+  isAdmin: boolean;
 
   serviceTypes: string[];
 
@@ -55,11 +56,12 @@ interface ScheduleContextValue {
   closeTeamModal: () => void;
   addTeam: (name: string, leader: string, members: string[]) => Promise<boolean>;
 
-  teamFilterTarget: "calendar" | "list" | null;
-  showTeamFilter: (target: "calendar" | "list") => void;
+  teamFilterVisible: boolean;
+  showTeamFilter: () => void;
   closeTeamFilter: () => void;
 
-  openNewAppointment: (date?: Date) => void;
+  /** date saat iceriyorsa (takvimde bir saate dokunuldu) form o saatle acilir */
+  openNewAppointment: (date?: Date, durationMin?: number) => void;
   appointmentModalVisible: boolean;
   closeAppointmentModal: () => void;
   saveAppointment: () => Promise<void>;
@@ -140,7 +142,8 @@ interface ScheduleContextValue {
   openDayList: (date: Date, appts: Appointment[]) => void;
   addPlanFromDayList: () => void;
 
-  handleDragEnd: (eventId: number, newStartTime: string, newDate: string) => Promise<void>;
+  /** Takvimde tasima/boyutlandirma: kontrol edilir, onay sorulur; reddedilirse revert cagrilir */
+  handleDragEnd: (eventId: number, newStartTime: string, newDate: string, opts?: { duration?: string; revert?: () => void }) => void;
 
   // --- Atama bekleyen isler (kabul edilen teklifler + elle eklenenler) ---
   awaitingJobs: Appointment[];
@@ -155,8 +158,11 @@ interface ScheduleContextValue {
   openManualJob: () => void;
   closeManualJob: () => void;
   saveManualJob: (data: { customerName: string; customerId?: string; tur: string; notes: string; saveCustomer?: boolean }) => Promise<boolean>;
-  /** Planli isi atama bekleyenlere geri alir */
-  unassignJob: (job: Appointment) => Promise<void>;
+  /** Planli isi bekleyenlere geri alma (onayli) */
+  unassignTarget: Appointment | null;
+  requestUnassign: (job: Appointment) => void;
+  closeUnassign: () => void;
+  confirmUnassign: () => Promise<void>;
   /** Atama/duzenleme penceresindeki is tekliften mi (musteri ve tur kilitli) */
   editingQuoteId: number | null;
   todayStr: string;
@@ -164,11 +170,62 @@ interface ScheduleContextValue {
   calendarMode: Mode;
   isPhone: boolean;
   /** Takvimde suruklenen plan: kaydetmeden once onay sorulur */
-  pendingMove: { job: Appointment; startTime: string; tarih: string } | null;
+  pendingMove: PendingMove | null;
   cancelMove: () => void;
   confirmMove: () => Promise<void>;
   moveSaving: boolean;
 }
+
+export interface PendingMove {
+  job: Appointment;
+  startTime: string;
+  tarih: string;
+  /** Boyutlandirmada yeni sure */
+  duration?: string;
+  /** Vazgecilirse takvimdeki karti eski yerine dondurur */
+  revert?: () => void;
+}
+
+/** Planlar 08:00'de baslar, en gec 23:00'te biter */
+export const DAY_START_MIN = 8 * 60;
+export const DAY_END_MIN = 23 * 60;
+
+/** "1,5" / "1.5" / "2" -> saat; gecersizse null */
+export const parseHours = (text: string): number | null => {
+  const n = parseFloat(text.replace(",", "."));
+  return isNaN(n) || n <= 0 ? null : n;
+};
+
+/** GG/AA/YYYY -> Date; gecersiz (orn. 31/02) ise null */
+export const parseTrDate = (text: string): Date | null => {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text.trim());
+  if (!m) return null;
+  const day = Number(m[1]), month = Number(m[2]) - 1, year = Number(m[3]);
+  const d = new Date(year, month, day);
+  return d.getFullYear() === year && d.getMonth() === month && d.getDate() === day ? d : null;
+};
+
+const pad = (n: number) => String(n).padStart(2, "0");
+export const toTrDate = (d: Date) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+
+/** Takvim gorunumune gore gosterilen aralik (hafta pazartesi baslar) */
+export const rangeFor = (mode: Mode, date: Date): { from: Date; to: Date } => {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  if (mode === "month") return { from: new Date(d.getFullYear(), d.getMonth(), 1), to: new Date(d.getFullYear(), d.getMonth() + 1, 0) };
+  if (mode === "week") {
+    const from = new Date(d);
+    from.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    const to = new Date(from);
+    to.setDate(from.getDate() + 6);
+    return { from, to };
+  }
+  if (mode === "3days") {
+    const to = new Date(d);
+    to.setDate(d.getDate() + 2);
+    return { from: d, to };
+  }
+  return { from: d, to: d };
+};
 
 const ScheduleContext = createContext<ScheduleContextValue | null>(null);
 
@@ -180,6 +237,8 @@ export function useSchedule() {
 
 export function ScheduleProvider({ children }: { children: ReactNode }) {
   const { t } = useLanguage();
+  const { user } = useAuth();
+  const isAdmin = user?.role === "ADMIN";
 
   const [teams, setTeams] = useState<Team[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
@@ -188,7 +247,8 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
   const [cancelJobTarget, setCancelJobTarget] = useState<Appointment | null>(null);
   const [manualJobVisible, setManualJobVisible] = useState(false);
   const [editingQuoteId, setEditingQuoteId] = useState<number | null>(null);
-  const [pendingMove, setPendingMove] = useState<{ job: Appointment; startTime: string; tarih: string } | null>(null);
+  const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
+  const [unassignTarget, setUnassignTarget] = useState<Appointment | null>(null);
   const [moveSaving, setMoveSaving] = useState(false);
   const [customers, setCustomers] = useState<CustomerOption[]>([]);
   const [companyUsers, setCompanyUsers] = useState<CompanyUser[]>([]);
@@ -200,10 +260,9 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
   const isPhone = windowWidth < 768;
   const calendarMode: Mode = mode === "week" && isPhone ? "3days" : mode;
   const [calendarDate, setCalendarDate] = useState(new Date());
-  const [selectedTeamFilter, setSelectedTeamFilter] = useState(t("sch.allTeams"));
-
-  const [planFilter, setPlanFilter] = useState<PlanFilter>("gun");
-  const [listTeamFilter, setListTeamFilter] = useState(t("sch.allTeams"));
+  const [selectedTeamFilter, setSelectedTeamFilter] = useState("");
+  const range = rangeFor(calendarMode, calendarDate);
+  const visibleRange = { from: dateToStr(range.from), to: dateToStr(range.to) };
 
   const [alert, setAlert] = useState<AlertState>({ visible: false, title: "", message: "", type: "error" });
 
@@ -212,7 +271,7 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const [teamModalVisible, setTeamModalVisible] = useState(false);
-  const [teamFilterTarget, setTeamFilterTarget] = useState<"calendar" | "list" | null>(null);
+  const [teamFilterVisible, setTeamFilterVisible] = useState(false);
 
   const [appointmentModalVisible, setAppointmentModalVisible] = useState(false);
   const [editingAppointmentId, setEditingAppointmentId] = useState<number | null>(null);
@@ -296,9 +355,9 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
 
   useFocusedPolling(() => loadData(calendarDate, true), 30000, { refetchOnFocus: true });
 
-  const filteredAppointments = selectedTeamFilter === t("sch.allTeams")
-    ? appointments
-    : appointments.filter((a) => a.ekip === selectedTeamFilter);
+  const filteredAppointments = selectedTeamFilter
+    ? appointments.filter((a) => a.ekip === selectedTeamFilter)
+    : appointments;
 
   const todayStr = dateToStr(new Date());
   const events: ScheduleEvent[] = filteredAppointments.map((a) => {
@@ -311,6 +370,8 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     return {
       title: `${a.status === "DONE" ? "✓ " : a.tarih < todayStr ? "⚠ " : ""}${a.customerName} - ${a.tur}`,
       durum: a.status === "DONE" ? "done" : a.tarih < todayStr ? "overdue" : "open",
+      customerName: a.customerName,
+      tur: a.tur,
       ekipAdi: a.ekip,
       start,
       end,
@@ -380,24 +441,31 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const openNewAppointment = useCallback((date?: Date) => {
+  const openNewAppointment = useCallback((date?: Date, durationMin?: number) => {
+    if (!isAdmin) return;
+    if (teams.length === 0) {
+      showAlert("error", t("common.warning"), t("sch.errorNoTeams"));
+      return;
+    }
     const d = date || new Date();
     setSelectedDate(d);
-    const dd = String(d.getDate()).padStart(2, "0");
-    const mm = String(d.getMonth() + 1).padStart(2, "0");
-    const yyyy = d.getFullYear();
-    setDateInputText(`${dd}/${mm}/${yyyy}`);
+    setDateInputText(toTrDate(d));
     setSelectedCustomer(null);
     setCustomerSearch("");
-    setTimeInput("09:00");
-    setSelectedDuration("1saat");
-    setCustomDurationText("1");
+    // Takvimde bir saate dokunulduysa o saat; aksi halde 09:00
+    const minutes = d.getHours() * 60 + d.getMinutes();
+    const hasTime = !!date && minutes >= DAY_START_MIN && minutes < DAY_END_MIN;
+    setTimeInput(hasTime ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : "09:00");
+    const hours = durationMin && durationMin > 0 ? Math.round((durationMin / 60) * 100) / 100 : 1;
+    setSelectedDuration(`${hours}saat`);
+    setCustomDurationText(String(hours).replace(".", ","));
     setSelectedService(serviceTypes[0] || "Alarm");
-    setSelectedTeamId(teams[0]?.id || 0);
+    // Tek ekip varsa o; birden fazlaysa kullanici bilerek secsin
+    setSelectedTeamId(teams.length === 1 ? teams[0].id : 0);
     setNotlar("");
     setEditingAppointmentId(null);
     setAppointmentModalVisible(true);
-  }, [serviceTypes, teams]);
+  }, [serviceTypes, teams, isAdmin, showAlert, t]);
 
   const closeAppointmentModal = () => {
     setAppointmentModalVisible(false);
@@ -406,7 +474,15 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     setEditingQuoteId(null);
   };
 
-  const unassignJob = async (job: Appointment) => {
+  const requestUnassign = (job: Appointment) => {
+    setDetailVisible(false);
+    setUnassignTarget(job);
+  };
+  const closeUnassign = () => setUnassignTarget(null);
+  const confirmUnassign = async () => {
+    const job = unassignTarget;
+    if (!job) return;
+    setUnassignTarget(null);
     try {
       const res = await appointmentApi.unassign(job.id);
       setAppointments((prev) => prev.filter((a) => a.id !== job.id));
@@ -421,9 +497,13 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
 
   // Atama bekleyen isi randevu penceresiyle atar (ekip, tarih, saat secilir).
   const openAssignJob = (job: Appointment) => {
+    if (teams.length === 0) {
+      showAlert("error", t("common.warning"), t("sch.errorNoTeams"));
+      return;
+    }
     const d = new Date();
     setSelectedDate(d);
-    setDateInputText(`${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`);
+    setDateInputText(toTrDate(d));
     const found = customers.find((c) => (job.customerId && c.id === job.customerId) || c.companyName === job.customerName);
     setSelectedCustomer(found || (job.customerId ? { id: job.customerId, companyName: job.customerName, contactPerson: "" } : null));
     setCustomerSearch(found ? "" : job.customerName);
@@ -431,7 +511,7 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     setSelectedDuration("1saat");
     setCustomDurationText("1");
     setSelectedService(job.tur);
-    setSelectedTeamId(teams[0]?.id || 0);
+    setSelectedTeamId(teams.length === 1 ? teams[0].id : 0);
     setNotlar(job.notes || "");
     setEditingAppointmentId(job.id);
     setEditingQuoteId(job.quoteId ?? null);
@@ -506,19 +586,25 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     setSelectedCustomer(found || (atama.customerId ? { id: atama.customerId, companyName: atama.customerName, contactPerson: "" } : null));
     const d = strToDate(atama.tarih);
     setSelectedDate(d);
-    const dd = String(d.getDate()).padStart(2, "0");
-    const mm = String(d.getMonth() + 1).padStart(2, "0");
-    const yyyy = d.getFullYear();
-    setDateInputText(`${dd}/${mm}/${yyyy}`);
+    setDateInputText(toTrDate(d));
     setTimeInput(atama.startTime);
     setSelectedDuration(atama.duration);
-    setCustomDurationText(String(durationToMs(atama.duration) / (60 * 60 * 1000)));
+    setCustomDurationText(String(Math.round((durationToMs(atama.duration) / 3600000) * 100) / 100).replace(".", ","));
     setSelectedService(atama.tur);
     setSelectedTeamId(atama.ekipId);
     setNotlar(atama.notes || "");
     setDetailVisible(false);
     setAppointmentModalVisible(true);
   };
+
+  /** Ayni ekibin ayni gundeki baska bir isiyle cakisma */
+  const findConflict = (teamId: number, tarih: string, startMin: number, endMin: number, exceptId: number | null) =>
+    appointments.find((a) => {
+      if (a.ekipId !== teamId || a.tarih !== tarih || a.id === exceptId) return false;
+      const { h: aH, m: aM } = parseSaat(a.startTime);
+      const aStart = aH * 60 + aM;
+      return startMin < aStart + durationToMs(a.duration) / 60000 && endMin > aStart;
+    });
 
   const saveAppointment = async () => {
     const team = teams.find((t) => t.id === selectedTeamId);
@@ -527,28 +613,35 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
       showAlert("error", t("common.warning"), t("sch.errorCustomerRequired"));
       return;
     }
-    if (!/^\d{2}:\d{2}$/.test(timeInput)) {
+    if (!team) {
+      showAlert("error", t("common.warning"), t("sch.errorTeamSelect"));
+      return;
+    }
+    // Ekranda gorunen tarih esas: gecersizse (orn. 31/02) sessizce eski tarihe kaydetme
+    const date = parseTrDate(dateInputText);
+    if (!date) {
+      showAlert("error", t("common.warning"), t("sch.errorInvalidDate"));
+      return;
+    }
+    const tm = /^(\d{2}):(\d{2})$/.exec(timeInput);
+    if (!tm || Number(tm[1]) > 23 || Number(tm[2]) > 59) {
       showAlert("error", t("common.warning"), t("sch.errorInvalidTime"));
       return;
     }
-    const [h] = timeInput.split(":").map(Number);
-    if (h < 8 || h > 23) {
+    const hours = parseHours(customDurationText);
+    if (hours === null || hours > 15) {
+      showAlert("error", t("common.warning"), t("sch.errorInvalidDuration"));
+      return;
+    }
+    const duration = `${hours}saat`;
+    const newStartMin = Number(tm[1]) * 60 + Number(tm[2]);
+    const newEndMin = newStartMin + Math.round(hours * 60);
+    if (newStartMin < DAY_START_MIN || newEndMin > DAY_END_MIN) {
       showAlert("error", t("common.warning"), t("sch.errorTimeRange"));
       return;
     }
-    const tarihStr = dateToStr(selectedDate);
-    const { h: newH, m: newM } = parseSaat(timeInput);
-    const newStartMin = newH * 60 + newM;
-    const newEndMin = newStartMin + durationToMs(selectedDuration) / 60000;
-    const conflict = appointments.find((a) => {
-      if (a.ekipId !== selectedTeamId) return false;
-      if (a.tarih !== tarihStr) return false;
-      if (editingAppointmentId && a.id === editingAppointmentId) return false;
-      const { h: aH, m: aM } = parseSaat(a.startTime);
-      const aStartMin = aH * 60 + aM;
-      const aEndMin = aStartMin + durationToMs(a.duration) / 60000;
-      return newStartMin < aEndMin && newEndMin > aStartMin;
-    });
+    const tarihStr = dateToStr(date);
+    const conflict = findConflict(selectedTeamId, tarihStr, newStartMin, newEndMin, editingAppointmentId);
     if (conflict) {
       showAlert("error", t("sch.errorConflict"), t("sch.errorConflictMsg", { name: conflict.customerName, time: conflict.startTime, duration: conflict.duration }));
       return;
@@ -558,11 +651,11 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
       const payload = {
         customerName,
         customerId: selectedCustomer?.id,
-        ekip: team?.name || "",
+        ekip: team.name,
         ekipId: selectedTeamId,
-        tarih: dateToStr(selectedDate),
+        tarih: tarihStr,
         startTime: timeInput,
-        duration: selectedDuration,
+        duration,
         tur: selectedService,
         notes: notlar,
       };
@@ -587,48 +680,44 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const handleDragEnd = async (eventId: number, newStartTime: string, newDate: string) => {
+  const handleDragEnd = (eventId: number, newStartTime: string, newDate: string, opts?: { duration?: string; revert?: () => void }) => {
     const draggedAppt = appointments.find((a) => a.id === eventId);
-    if (draggedAppt) {
-      const { h: newH, m: newM } = parseSaat(newStartTime);
-      const newStartMin = newH * 60 + newM;
-      const newEndMin = newStartMin + durationToMs(draggedAppt.duration) / 60000;
-      const conflict = appointments.find((a) => {
-        if (a.ekipId !== draggedAppt.ekipId) return false;
-        if (a.tarih !== newDate) return false;
-        if (a.id === eventId) return false;
-        const { h: aH, m: aM } = parseSaat(a.startTime);
-        const aStartMin = aH * 60 + aM;
-        const aEndMin = aStartMin + durationToMs(a.duration) / 60000;
-        return newStartMin < aEndMin && newEndMin > aStartMin;
-      });
-      if (conflict) {
-        showAlert("error", t("sch.errorConflict"), t("sch.errorConflictMsg", { name: conflict.customerName, time: conflict.startTime, duration: conflict.duration }));
-        return;
-      }
-    }
-    if (!draggedAppt) return;
+    const reject = (title: string, msg: string) => {
+      opts?.revert?.();
+      showAlert("error", title, msg);
+    };
+    if (!draggedAppt) return opts?.revert?.();
+    if (!isAdmin) return opts?.revert?.();
     // Tamamlanan isin servis kaydi var; tasinamaz (sunucu da reddeder).
-    if (draggedAppt.status === "DONE") {
-      showAlert("error", t("common.warning"), t("sch.moveDoneBlocked"));
-      return;
+    if (draggedAppt.status === "DONE") return reject(t("common.warning"), t("sch.moveDoneBlocked"));
+    const duration = opts?.duration || draggedAppt.duration;
+    const { h: newH, m: newM } = parseSaat(newStartTime);
+    const newStartMin = newH * 60 + newM;
+    const newEndMin = newStartMin + durationToMs(duration) / 60000;
+    if (newStartMin < DAY_START_MIN || newEndMin > DAY_END_MIN) return reject(t("common.warning"), t("sch.errorTimeRange"));
+    const conflict = findConflict(draggedAppt.ekipId, newDate, newStartMin, newEndMin, eventId);
+    if (conflict) {
+      return reject(t("sch.errorConflict"), t("sch.errorConflictMsg", { name: conflict.customerName, time: conflict.startTime, duration: conflict.duration }));
     }
-    // Yanlislikla surukleme olabilir: kaydetmeden once sor. Kart zaten eski yerine doner.
-    setPendingMove({ job: draggedAppt, startTime: newStartTime, tarih: newDate });
+    // Yanlislikla surukleme olabilir: kaydetmeden once sor.
+    setPendingMove({ job: draggedAppt, startTime: newStartTime, tarih: newDate, duration: opts?.duration, revert: opts?.revert });
   };
 
-  const cancelMove = () => setPendingMove(null);
+  const cancelMove = () => {
+    pendingMove?.revert?.();
+    setPendingMove(null);
+  };
   const confirmMove = async () => {
     const move = pendingMove;
     if (!move) return;
     setMoveSaving(true);
     try {
-      await appointmentApi.update(move.job.id, { startTime: move.startTime, tarih: move.tarih } as any);
-      setAppointments((prev) =>
-        prev.map((a) => (a.id === move.job.id ? { ...a, startTime: move.startTime, tarih: move.tarih } : a))
-      );
+      const patch = { startTime: move.startTime, tarih: move.tarih, ...(move.duration ? { duration: move.duration } : {}) };
+      await appointmentApi.update(move.job.id, patch as any);
+      setAppointments((prev) => prev.map((a) => (a.id === move.job.id ? { ...a, ...patch } : a)));
       setPendingMove(null);
     } catch (error: any) {
+      move.revert?.();
       setPendingMove(null);
       showAlert("error", t("common.error"), error.response?.data?.message || t("sch.errorDrag"));
     } finally {
@@ -715,7 +804,12 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     moveSaving,
     calendarMode,
     isPhone,
-    unassignJob,
+    unassignTarget,
+    requestUnassign,
+    closeUnassign,
+    confirmUnassign,
+    isAdmin,
+    visibleRange,
     editingQuoteId,
     todayStr,
     awaitingJobs,
@@ -744,10 +838,6 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     setCalendarDate,
     selectedTeamFilter,
     setSelectedTeamFilter,
-    planFilter,
-    setPlanFilter,
-    listTeamFilter,
-    setListTeamFilter,
     serviceTypes,
     alert,
     setAlertVisible: (v: boolean) => setAlert((prev) => ({ ...prev, visible: v })),
@@ -755,9 +845,9 @@ export function ScheduleProvider({ children }: { children: ReactNode }) {
     openTeamModal: () => setTeamModalVisible(true),
     closeTeamModal: () => setTeamModalVisible(false),
     addTeam,
-    teamFilterTarget,
-    showTeamFilter: (target) => setTeamFilterTarget(target),
-    closeTeamFilter: () => setTeamFilterTarget(null),
+    teamFilterVisible,
+    showTeamFilter: () => setTeamFilterVisible(true),
+    closeTeamFilter: () => setTeamFilterVisible(false),
     openNewAppointment,
     appointmentModalVisible,
     closeAppointmentModal,

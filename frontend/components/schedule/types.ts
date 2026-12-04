@@ -7,6 +7,8 @@ export interface ScheduleEvent extends ICalendarEventBase {
   /** done: servis kaydi var · overdue: tarihi gecti, servis formu yok · open */
   durum?: "done" | "overdue" | "open";
   notlar?: string;
+  customerName?: string;
+  tur?: string;
 }
 
 export interface CustomerOption {
@@ -14,7 +16,5 @@ export interface CustomerOption {
   companyName: string;
   contactPerson: string;
 }
-
-export type PlanFilter = "gun" | "hafta" | "ay" | "tum";
 
 export const TEAM_COLORS = ["#6080FF", "#10B981", "#F59E0B", "#EF4444", "#8060FF", "#EC4899"];

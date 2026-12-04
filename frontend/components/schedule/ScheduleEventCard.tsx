@@ -15,6 +15,8 @@ interface ScheduleEventCardProps {
   originalAppointment: Appointment | undefined;
   onDragEnd: (eventId: number, newStartTime: string, newDate: string) => void;
   onPressEvent: (event: ScheduleEvent) => void;
+  /** Yonetici degilse ya da is tamamlandiysa tasinamaz */
+  dragEnabled?: boolean;
 }
 
 export default function ScheduleEventCard({
@@ -25,6 +27,7 @@ export default function ScheduleEventCard({
   originalAppointment,
   onDragEnd,
   onPressEvent,
+  dragEnabled = true,
 }: ScheduleEventCardProps) {
   const { colors } = useTheme();
   const translateX = useSharedValue(0);
@@ -41,7 +44,8 @@ export default function ScheduleEventCard({
   }));
 
   const panGesture = Gesture.Pan()
-    .minDistance(5)
+    .enabled(dragEnabled)
+    .activateAfterLongPress(300)
     .onStart(() => {
       isDragging.value = true;
     })
@@ -62,7 +66,7 @@ export default function ScheduleEventCard({
       if (originalAppointment && (minuteDelta !== 0 || dayDelta !== 0)) {
         const [oh, om] = originalAppointment.startTime.split(":").map(Number);
         const totalMinutes = oh * 60 + om + minuteDelta;
-        const clamped = Math.max(8 * 60, Math.min(23 * 60, totalMinutes));
+        const clamped = Math.max(8 * 60, Math.min(22 * 60 + 45, totalMinutes));
         const newH = String(Math.floor(clamped / 60)).padStart(2, "0");
         const newM = String(clamped % 60).padStart(2, "0");
         const newTime = `${newH}:${newM}`;

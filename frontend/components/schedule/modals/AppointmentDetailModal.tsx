@@ -23,7 +23,7 @@ export default function AppointmentDetailModal() {
   const router = useRouter();
   const {
     detailVisible, detailAppointment: job, teams, closeDetail, editDetail, requestDeleteDetail,
-    unassignJob, requestCancelJob, openAssignJob, todayStr,
+    requestUnassign, requestCancelJob, openAssignJob, todayStr,
   } = useSchedule();
 
   const status = job?.status || "SCHEDULED";
@@ -187,7 +187,7 @@ export default function AppointmentDetailModal() {
                 fromQuote
                   ? smallBtn("close", t("sch.cancelJob"), colors.danger, () => requestCancelJob(job))
                   : smallBtn("trash-outline", t("common.delete"), colors.danger, requestDeleteDetail),
-                smallBtn("arrow-undo-outline", t("sch.unassign"), colors.warning, () => unassignJob(job)),
+                smallBtn("arrow-undo-outline", t("sch.unassign"), colors.warning, () => requestUnassign(job)),
                 smallBtn("create-outline", t("common.edit"), colors.primary, editDetail, true),
               ]}
               {isDone && !fromQuote && smallBtn("trash-outline", t("common.delete"), colors.danger, requestDeleteDetail)}

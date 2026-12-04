@@ -4,26 +4,17 @@ import { useLanguage } from "../../../contexts/LanguageContext";
 import { useSchedule } from "../ScheduleContext";
 import ModalShell from "../ModalShell";
 
-interface TeamFilterModalProps {
-  target: "calendar" | "list";
-}
-
-export default function TeamFilterModal({ target }: TeamFilterModalProps) {
+/** Takvim ve plan listesinin ortak ekip filtresi */
+export default function TeamFilterModal() {
   const { colors } = useTheme();
   const { t } = useLanguage();
   const {
-    teamFilterTarget,
+    teamFilterVisible: visible,
     closeTeamFilter,
     teams,
-    selectedTeamFilter,
-    setSelectedTeamFilter,
-    listTeamFilter,
-    setListTeamFilter,
+    selectedTeamFilter: current,
+    setSelectedTeamFilter: setCurrent,
   } = useSchedule();
-
-  const visible = teamFilterTarget === target;
-  const current = target === "calendar" ? selectedTeamFilter : listTeamFilter;
-  const setCurrent = target === "calendar" ? setSelectedTeamFilter : setListTeamFilter;
 
   return (
     <ModalShell
@@ -38,11 +29,11 @@ export default function TeamFilterModal({ target }: TeamFilterModalProps) {
           className="px-4 py-3 border-b"
           style={{ borderColor: colors.border }}
           onPress={() => {
-            setCurrent(t("sch.allTeams"));
+            setCurrent("");
             closeTeamFilter();
           }}
         >
-          <Text className="text-sm" style={{ color: current === t("sch.allTeams") ? colors.primary : colors.text, fontWeight: current === t("sch.allTeams") ? '600' : '400' }}>
+          <Text className="text-sm" style={{ color: !current ? colors.primary : colors.text, fontWeight: !current ? '600' : '400' }}>
             {t("sch.allTeams")}
           </Text>
         </TouchableOpacity>
