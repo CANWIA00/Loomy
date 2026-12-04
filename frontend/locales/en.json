@@ -1290,5 +1290,17 @@
   "sch.showLess": "Show less",
   "sch.createTeam": "Create team",
   "sch.planned": "Scheduled",
-  "sch.sameTime": "Overlaps another job"
+  "sch.sameTime": "Overlaps another job",
+  "pay.sourceAll": "All sources",
+  "pay.sourceQuote": "From quote",
+  "pay.sourcePlan": "From plan (no quote)",
+  "pay.sourceDirect": "Direct service",
+  "pay.selectSource": "Payment source",
+  "pay.srcQuote": "Quote #{id}",
+  "pay.srcPlan": "Plan",
+  "pay.srcService": "Service #{id}",
+  "pay.srcDirect": "Direct service #{id}",
+  "pay.quoteTotal": "Quote: {amount}",
+  "pay.quoteDiff": "diff {diff}",
+  "svc.errorLoadOne": "Could not load the service record."
 }

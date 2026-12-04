@@ -215,6 +215,12 @@ export const serviceApi = {
     };
   },
 
+  /** Tek kayit (liste sayfali; odemeden eski bir servise gidilirken listede olmayabilir) */
+  getById: async (id: number) => {
+    const res = await apiClient.get<ServiceRecordBackend>(`/services/${id}`);
+    return { ...res, data: toFrontend(res.data) };
+  },
+
   /** appointmentId: planlama isinden olusturulduysa; is "tamamlandi" olarak isaretlenir. */
   create: async (data: Omit<ServiceRecord, "id">, opts?: { appointmentId?: number | null; quoteId?: number | null }) => {
     const body = {

@@ -1290,5 +1290,17 @@
   "sch.showLess": "Daha az göster",
   "sch.createTeam": "Ekip oluştur",
   "sch.planned": "Planlandı",
-  "sch.sameTime": "Aynı saatte başka iş var"
+  "sch.sameTime": "Aynı saatte başka iş var",
+  "pay.sourceAll": "Tüm kaynaklar",
+  "pay.sourceQuote": "Tekliften",
+  "pay.sourcePlan": "Plandan (teklifsiz)",
+  "pay.sourceDirect": "Doğrudan servis",
+  "pay.selectSource": "Ödemenin kaynağı",
+  "pay.srcQuote": "Teklif #{id}",
+  "pay.srcPlan": "Plan",
+  "pay.srcService": "Servis #{id}",
+  "pay.srcDirect": "Doğrudan servis #{id}",
+  "pay.quoteTotal": "Teklif: {amount}",
+  "pay.quoteDiff": "fark {diff}",
+  "svc.errorLoadOne": "Servis kaydı yüklenemedi."
 }

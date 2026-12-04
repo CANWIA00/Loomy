@@ -3,6 +3,8 @@ import type { PaymentRecord } from "../../apiclient/payments";
 export type TimeFilter = "all" | "gun" | "hafta" | "ay";
 export type StatusFilter = "all" | "odendi" | "bekliyor";
 export type InvoiceFilter = "all" | "faturalandi" | "faturalanmadi";
+/** Odemenin kaynagi: tekliften / plandan (teklifsiz) / servis ekranindan dogrudan */
+export type SourceFilter = "all" | "quote" | "plan" | "direct";
 export type StatusOption = { label: string; value: string };
 
 export const TIME_FILTERS: TimeFilter[] = ["all", "gun", "hafta", "ay"];

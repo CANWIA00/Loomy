@@ -86,10 +86,69 @@ describe("payment controller", () => {
               amount: 150.5,
               paid: true,
               invoiced: false,
+              source: { kind: "direct", jobId: null, jobDate: null, team: null, quoteId: null, quoteTitle: null, quoteTotal: null },
             },
           ],
         })
       );
+    });
+
+    it("plana bagli servis: kaynak plan, ekip ve tarih gelir", async () => {
+      (prisma.serviceRecord.findMany as jest.Mock).mockResolvedValue([
+        {
+          id: 2, customerName: "A", customerId: null, documentDate: "05/12/2026", serviceType: "Ariza",
+          fee: "500", paid: false, invoiced: false,
+          appointment: { id: 40, date: "2026-12-05", teamName: "Saha Ekibi", quote: null },
+        },
+      ]);
+      (prisma.serviceRecord.count as jest.Mock).mockResolvedValue(1);
+      const res = mockRes();
+      await getPayments(mockReq(), res);
+      const row = (res.json as jest.Mock).mock.calls[0][0].content[0];
+      expect(row.source).toEqual({ kind: "plan", jobId: 40, jobDate: "2026-12-05", team: "Saha Ekibi", quoteId: null, quoteTitle: null, quoteTotal: null });
+    });
+
+    it("tekliften gelen servis: teklif no ve KDV dahil teklif toplami (dovizli satir teklif kuruyla)", async () => {
+      (prisma.serviceRecord.findMany as jest.Mock).mockResolvedValue([
+        {
+          id: 3, customerName: "B", customerId: "c9", documentDate: "05/12/2026", serviceType: "Kamera",
+          fee: "14400", paid: false, invoiced: false,
+          appointment: {
+            id: 41, date: "2026-12-04", teamName: "Kamera Ekibi",
+            quote: {
+              id: 12, title: "Kamera kurulumu", documentDate: "01/12/2026",
+              // 8 x 1000 TL + 100 USD x 40 = 12000 TL; KDV %20 -> 14400
+              lines: JSON.stringify([
+                { name: "Kamera", quantity: 8, unitPrice: 1000, currency: "TRY" },
+                { name: "NVR", quantity: 1, unitPrice: 100, currency: "USD" },
+                { name: "", details: "", quantity: 5, unitPrice: 999 },
+              ]),
+              tryRates: JSON.stringify({ source: "TCMB", rateDate: "x", rates: { TRY: 1, USD: 40 } }),
+            },
+          },
+        },
+      ]);
+      (prisma.serviceRecord.count as jest.Mock).mockResolvedValue(1);
+      const res = mockRes();
+      await getPayments(mockReq(), res);
+      const row = (res.json as jest.Mock).mock.calls[0][0].content[0];
+      expect(row.source).toEqual({ kind: "quote", jobId: 41, jobDate: "2026-12-04", team: "Kamera Ekibi", quoteId: 12, quoteTitle: "Kamera kurulumu", quoteTotal: 14400 });
+    });
+
+    it("dovizli teklifte kur yoksa teklif toplami hesaplanmaz (yanlis karsilastirma yapilmasin)", async () => {
+      (prisma.serviceRecord.findMany as jest.Mock).mockResolvedValue([
+        {
+          id: 4, customerName: "C", customerId: null, documentDate: "05/12/2026", serviceType: "X",
+          fee: "100", paid: false, invoiced: false,
+          appointment: { id: 42, date: "", teamName: "", quote: { id: 13, title: null, documentDate: "", lines: JSON.stringify([{ name: "A", quantity: 1, unitPrice: 10, currency: "EUR" }]), tryRates: null } },
+        },
+      ]);
+      (prisma.serviceRecord.count as jest.Mock).mockResolvedValue(1);
+      const res = mockRes();
+      await getPayments(mockReq(), res);
+      const row = (res.json as jest.Mock).mock.calls[0][0].content[0];
+      expect(row.source.kind).toBe("quote");
+      expect(row.source.quoteTotal).toBeNull();
     });
   });
 

@@ -3,7 +3,7 @@ import { Alert } from "react-native";
 import { paymentApi, type PaymentRecord, type PaymentSummary } from "../../apiclient/payments";
 import { useLanguage } from "../../contexts/LanguageContext";
 import { useFocusedPolling } from "../../hooks/useFocusedPolling";
-import { LIST_SIZE, parseDate, type StatusOption, type StatusFilter, type InvoiceFilter, type TimeFilter, type ToggleAlertState } from "./types";
+import { LIST_SIZE, parseDate, type StatusOption, type StatusFilter, type InvoiceFilter, type SourceFilter, type TimeFilter, type ToggleAlertState } from "./types";
 
 interface PaymentsContextValue {
   loading: boolean;
@@ -19,6 +19,11 @@ interface PaymentsContextValue {
   invoiceDropdownOpen: boolean;
   setInvoiceDropdownOpen: (v: boolean) => void;
   invoiceOptions: StatusOption[];
+  sourceFilter: SourceFilter;
+  setSourceFilter: (f: SourceFilter) => void;
+  sourceDropdownOpen: boolean;
+  setSourceDropdownOpen: (v: boolean) => void;
+  sourceOptions: StatusOption[];
   searchQuery: string;
   setSearchQuery: (v: string) => void;
   statusOptions: StatusOption[];
@@ -61,6 +66,8 @@ export function PaymentsProvider({ children }: { children: ReactNode }) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [statusDropdownOpen, setStatusDropdownOpen] = useState(false);
   const [invoiceFilter, setInvoiceFilter] = useState<InvoiceFilter>("all");
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
+  const [sourceDropdownOpen, setSourceDropdownOpen] = useState(false);
   const [invoiceDropdownOpen, setInvoiceDropdownOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [listPage, setListPage] = useState(0);
@@ -121,7 +128,14 @@ export function PaymentsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setListPage(0);
-  }, [searchQuery, timeFilter, statusFilter, invoiceFilter]);
+  }, [searchQuery, timeFilter, statusFilter, invoiceFilter, sourceFilter]);
+
+  const sourceOptions: StatusOption[] = [
+    { label: t("pay.sourceAll"), value: "all" },
+    { label: t("pay.sourceQuote"), value: "quote" },
+    { label: t("pay.sourcePlan"), value: "plan" },
+    { label: t("pay.sourceDirect"), value: "direct" },
+  ];
 
   const filteredServices = records
     .filter((s) => {
@@ -152,6 +166,7 @@ export function PaymentsProvider({ children }: { children: ReactNode }) {
         const fatura = s.invoiced ? "faturalandi" : "faturalanmadi";
         if (fatura !== invoiceFilter) return false;
       }
+      if (sourceFilter !== "all" && (s.source?.kind || "direct") !== sourceFilter) return false;
       return true;
     })
     .sort((a, b) => parseDate(b.tarih).getTime() - parseDate(a.tarih).getTime());
@@ -197,6 +212,11 @@ export function PaymentsProvider({ children }: { children: ReactNode }) {
     invoiceDropdownOpen,
     setInvoiceDropdownOpen,
     invoiceOptions,
+    sourceFilter,
+    setSourceFilter,
+    sourceDropdownOpen,
+    setSourceDropdownOpen,
+    sourceOptions,
     searchQuery,
     setSearchQuery,
     statusOptions,
