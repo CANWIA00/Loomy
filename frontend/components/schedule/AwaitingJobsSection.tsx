@@ -1,22 +1,28 @@
-import { View, Text, TouchableOpacity, ScrollView } from "react-native";
+import { View, Text, TouchableOpacity, ScrollView, Platform } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../contexts/ThemeContext";
 import { useLanguage } from "../../contexts/LanguageContext";
 import { useAuth } from "../../contexts/AuthContext";
 import { useSchedule } from "./ScheduleContext";
+import { startDrag, endDrag } from "./dragState";
 
 /**
  * Atama bekleyen isler: kabul edilen teklifler ve elle eklenen isler.
  * "Ata" ile ekip/tarih secilir ve is takvime gecer; "Iptal" ile listeden cikar.
  */
-export default function AwaitingJobsSection() {
+/** sidebar: genis ekranda takvimin yaninda dar sutun (kartlar alt alta, butonlar altta) */
+export default function AwaitingJobsSection({ sidebar = false }: { sidebar?: boolean }) {
   const { colors } = useTheme();
   const { t } = useLanguage();
   const { user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
   const router = useRouter();
-  const { awaitingJobs, openAssignJob, requestCancelJob, openManualJob, openDetail, isPhone } = useSchedule();
+  const { awaitingJobs, openAssignJob, requestCancelJob, openManualJob, openDetail, isPhone: phone } = useSchedule();
+  // Dar sutunda da telefon duzeni: butonlar kartin altinda
+  const isPhone = phone || sidebar;
+  // Web'de kart takvime surukenip birakilabilir (ekip satirina / hafta hucresine)
+  const canDrag = Platform.OS === "web" && isAdmin;
 
   // Teklif tutari (para birimine gore) ve bekleme suresi
   const totalOf = (job: (typeof awaitingJobs)[number]) => {
@@ -38,7 +44,7 @@ export default function AwaitingJobsSection() {
   const openServiceForm = (id: number) => router.push({ pathname: "/services", params: { fromJob: String(id) } });
 
   return (
-    <View className="rounded-2xl border p-4 mb-6" style={{ backgroundColor: colors.bgCard2, borderColor: awaitingJobs.length ? colors.warning + "66" : colors.borderAlt }}>
+    <View className={`rounded-2xl border p-4 ${sidebar ? "" : "mb-6"}`} style={{ backgroundColor: colors.bgCard2, borderColor: awaitingJobs.length ? colors.warning + "66" : colors.borderAlt }}>
       <View className="flex-row items-center justify-between mb-2">
         <View className="flex-row items-center flex-1">
           <Ionicons name="hourglass-outline" size={18} color={awaitingJobs.length ? colors.warning : colors.textMuted} />
@@ -66,7 +72,7 @@ export default function AwaitingJobsSection() {
         // Liste uzarsa sayfa sonsuza uzamasin: sabit yukseklikte kendi icinde kayar.
         <ScrollView
           className="mt-1"
-          style={{ maxHeight: 380 }}
+          style={{ maxHeight: sidebar ? 640 : 380 }}
           nestedScrollEnabled
           showsVerticalScrollIndicator
           indicatorStyle={colors.indicatorBg as any}
@@ -76,8 +82,8 @@ export default function AwaitingJobsSection() {
             const firstNote = (job.notes || "").split("\n").filter(Boolean);
             const total = totalOf(job);
             const days = job.createdAt ? Math.floor((Date.now() - new Date(job.createdAt).getTime()) / 86400000) : 0;
-            return (
-              <View key={job.id} className="rounded-xl border p-3" style={{ backgroundColor: colors.bg, borderColor: colors.border }}>
+            const card = (
+              <View className="rounded-xl border p-3" style={{ backgroundColor: colors.bg, borderColor: colors.border }}>
                 <View className={isPhone ? "" : "flex-row items-start"}>
                   {/* Karta dokununca detay (notlar, teklif baglantisi, tum islemler) */}
                   <TouchableOpacity className={isPhone ? "" : "flex-1 pr-2"} onPress={() => openDetail(job)} accessibilityRole="button" activeOpacity={0.7}>
@@ -107,9 +113,9 @@ export default function AwaitingJobsSection() {
                   </TouchableOpacity>
                   {/* Islemler yazili: yalnizca ikon telefonda anlasilmiyordu. Telefonda kartin altinda. */}
                   {isAdmin && (
-                    <View className={`flex-row items-center gap-2 ${isPhone ? "mt-3 justify-end" : ""}`}>
+                    <View className={`flex-row flex-wrap items-center ${sidebar ? "gap-1.5" : "gap-2"} ${isPhone ? "mt-3" : ""} ${phone && !sidebar ? "justify-end" : ""}`}>
                       <TouchableOpacity
-                        className="h-9 px-2.5 rounded-lg flex-row items-center justify-center"
+                        className={`h-9 ${sidebar ? "px-2" : "px-2.5"} rounded-lg flex-row items-center justify-center`}
                         style={{ backgroundColor: colors.danger + "14" }}
                         onPress={() => requestCancelJob(job)}
                         accessibilityRole="button"
@@ -118,7 +124,7 @@ export default function AwaitingJobsSection() {
                         <Text className="text-xs font-medium ml-1" style={{ color: colors.danger }}>{t("common.cancel")}</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
-                        className="h-9 px-2.5 rounded-lg flex-row items-center justify-center"
+                        className={`h-9 ${sidebar ? "px-2" : "px-2.5"} rounded-lg flex-row items-center justify-center`}
                         style={{ backgroundColor: colors.success + "1F" }}
                         onPress={() => openServiceForm(job.id)}
                         accessibilityRole="button"
@@ -127,7 +133,7 @@ export default function AwaitingJobsSection() {
                         <Text className="text-xs font-medium ml-1" style={{ color: colors.success }}>{t("sch.serviceFormShort")}</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
-                        className="h-9 px-3 rounded-lg flex-row items-center justify-center"
+                        className={`h-9 ${sidebar ? "px-2" : "px-3"} rounded-lg flex-row items-center justify-center`}
                         style={{ backgroundColor: colors.primary }}
                         onPress={() => openAssignJob(job)}
                         accessibilityRole="button"
@@ -139,6 +145,23 @@ export default function AwaitingJobsSection() {
                   )}
                 </View>
               </View>
+            );
+            if (!canDrag) return <View key={job.id}>{card}</View>;
+            return (
+              <div
+                key={job.id}
+                draggable
+                onDragStart={(e) => {
+                  startDrag(job, "awaiting");
+                  e.dataTransfer.effectAllowed = "move";
+                  e.dataTransfer.setData("text/plain", String(job.id));
+                }}
+                onDragEnd={endDrag}
+                title={t("sch.dragToPlan")}
+                style={{ cursor: "grab" }}
+              >
+                {card}
+              </div>
             );
           })}
         </View>

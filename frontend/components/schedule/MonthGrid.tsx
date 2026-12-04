@@ -2,13 +2,12 @@ import { View, Text, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../contexts/ThemeContext";
 import { useLanguage } from "../../contexts/LanguageContext";
-import { dateToStr } from "../../utils/date";
 import { useSchedule } from "./ScheduleContext";
 
 export default function MonthGrid() {
   const { colors } = useTheme();
   const { t } = useLanguage();
-  const { calendarDate, events, filteredAppointments, openDayList, openDetailFromEvent } = useSchedule();
+  const { calendarDate, events, openDay, openDetailFromEvent } = useSchedule();
 
   const year = calendarDate.getFullYear();
   const month = calendarDate.getMonth();
@@ -54,13 +53,8 @@ export default function MonthGrid() {
                 padding: 4,
               }}
               onPress={() => {
-                if (!cell.date) return;
-                const dateStr = dateToStr(cell.date);
-                // Gun listesi de takvimle ayni ekip filtresini kullanir
-                const dayAppts = filteredAppointments
-                  .filter((a) => a.tarih === dateStr)
-                  .sort((a, b) => a.startTime.localeCompare(b.startTime));
-                openDayList(cell.date, dayAppts);
+                // Gune dokununca o gunun ekip gorunumu
+                if (cell.date) openDay(cell.date);
               }}
               activeOpacity={0.7}
             >

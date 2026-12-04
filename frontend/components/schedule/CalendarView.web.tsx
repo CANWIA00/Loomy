@@ -1,235 +1,524 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import { View, Text } from "react-native";
-import FullCalendar from "@fullcalendar/react";
-import timeGridPlugin from "@fullcalendar/timegrid";
-import dayGridPlugin from "@fullcalendar/daygrid";
-import interactionPlugin, { type DateClickArg, type EventResizeDoneArg } from "@fullcalendar/interaction";
-import trLocale from "@fullcalendar/core/locales/tr";
-import type { DateSelectArg, EventClickArg, EventContentArg, EventDropArg, EventInput } from "@fullcalendar/core";
+import type { Appointment } from "../../apiclient/appointments";
+import type { Team } from "../../apiclient/teams";
 import { useTheme } from "../../contexts/ThemeContext";
 import { useLanguage } from "../../contexts/LanguageContext";
-import { dateToStr } from "../../utils/date";
-import { useSchedule } from "./ScheduleContext";
+import { dateToStr, strToDate, durationToMs, parseSaat } from "../../utils/date";
+import { useSchedule, DAY_START_MIN, DAY_END_MIN } from "./ScheduleContext";
+import MonthGrid from "./MonthGrid";
+import { dragState, startDrag, endDrag } from "./dragState";
 
 /**
- * Web takvimi: FullCalendar (yalnizca MIT lisansli standart eklentiler: timegrid, daygrid, interaction).
- * Gorunum ve tarih sayfadaki araç cubugundan yonetilir; takvim onlari izler.
- * - Bos saate tikla / surukleyerek aralik sec -> o saatle yeni plan
- * - Plani surukle -> tasi, alt kenarindan cek -> sureyi degistir (ikisi de onayla kaydedilir)
- * - Ay gorunumunde gune tikla -> o gunun gun gorunumu
+ * Web takvimi: ekip panosu. Her ekip bir satir.
+ * - Gun: saatler yatay (08-23); plan bloklari saatine ve suresine gore. Blok surukle -> saat/ekip
+ *   degisir, sag kenari cek -> sure degisir (onayli). Bos yere tikla -> o ekip ve saatte yeni plan.
+ * - Hafta / 3 gun: sutunlar gunler; hucrede o ekibin o gunku planlari. Plani baska hucreye surukle.
+ * - "Planlanacak isler" listesinden bir isi ekibin satirina/hucresine birak -> planlama formu
+ *   o ekip, gun (ve saat) secili acilir.
+ * Disaridan kutuphane yok; ucretli "resource" gorunumune gerek kalmadan ekipler gorunur.
  */
 
-const VIEW_BY_MODE: Record<string, string> = {
-  day: "timeGridDay",
-  "3days": "timeGrid3Day",
-  week: "timeGridWeek",
-  month: "dayGridMonth",
-};
-
+const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+const DAY_MIN = DAY_END_MIN - DAY_START_MIN; // 900 dk
+const SNAP = 15;
 const pad = (n: number) => String(n).padStart(2, "0");
-const hhmm = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-const SLOT_MIN = 30;
+const minToHHMM = (m: number) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+const startMinOf = (a: Appointment) => {
+  const { h, m } = parseSaat(a.startTime);
+  return h * 60 + m;
+};
+const durMinOf = (a: Appointment) => Math.round(durationToMs(a.duration) / 60000);
+
+type Row = { id: number; name: string; color: string; orphan?: boolean };
 
 export default function CalendarView() {
+  const { calendarMode } = useSchedule();
+  return calendarMode === "month" ? <MonthCard /> : calendarMode === "day" ? <DayBoard /> : <WeekBoard />;
+}
+
+function MonthCard() {
   const { colors } = useTheme();
-  const { t, locale } = useLanguage();
-  const {
-    events,
-    calendarMode,
-    calendarDate,
-    setCalendarDate,
-    setMode,
-    isAdmin,
-    isPhone,
-    openNewAppointment,
-    openDetailFromEvent,
-    handleDragEnd,
-  } = useSchedule();
-  const ref = useRef<FullCalendar>(null);
-  const isMonth = calendarMode === "month";
-
-  // Arac cubugundaki gorunum/tarih degisince takvimi oraya goturur
-  useEffect(() => {
-    ref.current?.getApi().changeView(VIEW_BY_MODE[calendarMode] || "timeGridDay", calendarDate);
-  }, [calendarMode, calendarDate]);
-
-  const fcEvents: EventInput[] = useMemo(
-    () =>
-      events.map((e) => ({
-        id: String(e.eventId),
-        start: e.start,
-        end: e.end,
-        backgroundColor: `${e.renk}22`,
-        borderColor: e.durum === "overdue" ? colors.danger : e.renk,
-        textColor: colors.text,
-        editable: isAdmin && e.durum !== "done",
-        classNames: [`lm-ev-${e.durum || "open"}`],
-        extendedProps: { ...e },
-      })),
-    [events, colors, isAdmin]
+  return (
+    <View className="rounded-2xl border overflow-hidden" style={{ backgroundColor: colors.bgCard2, borderColor: colors.borderAlt }}>
+      <MonthGrid />
+    </View>
   );
+}
 
-  // Tasima/boyutlandirma sirasinda takvim yeniden cizilmesin diye olay listesi id ile eslenir
-  const findEvent = (id: string) => events.find((e) => String(e.eventId) === id);
+/** Gosterilecek ekip satirlari (filtreye gore) + ekibi silinmis planlar icin "Ekipsiz" satiri */
+function useRows(appts: Appointment[]): Row[] {
+  const { teams, selectedTeamFilter } = useSchedule();
+  const { t } = useLanguage();
+  const visible: Team[] = selectedTeamFilter ? teams.filter((x) => x.name === selectedTeamFilter) : teams;
+  const rows: Row[] = visible.map((x) => ({ id: x.id, name: x.name, color: x.color || "#6080FF" }));
+  if (!selectedTeamFilter && appts.some((a) => !teams.some((x) => x.id === a.ekipId))) {
+    rows.push({ id: -1, name: t("sch.noTeamRow"), color: "#9CA3AF", orphan: true });
+  }
+  return rows;
+}
+const rowOf = (rows: Row[], a: Appointment) => (rows.some((r) => r.id === a.ekipId) ? a.ekipId : -1);
 
-  const onDateClick = (arg: DateClickArg) => {
-    if (arg.view.type === "dayGridMonth") {
-      setCalendarDate(arg.date);
-      setMode("day");
+function useWidth<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    setWidth(el.clientWidth);
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return { ref, width };
+}
+
+function EmptyTeams() {
+  const { colors } = useTheme();
+  const { t } = useLanguage();
+  return (
+    <View className="rounded-2xl border p-6 items-center" style={{ backgroundColor: colors.bgCard2, borderColor: colors.borderAlt }}>
+      <Text className="text-sm text-center" style={{ color: colors.textMuted }}>{t("sch.errorNoTeams")}</Text>
+    </View>
+  );
+}
+
+function Hint({ text }: { text: string }) {
+  const { colors } = useTheme();
+  return <Text className="text-[11px] mt-2 px-1" style={{ color: colors.textMuted }}>{text}</Text>;
+}
+
+// ---------------------------------------------------------------- Gun gorunumu
+
+type DragInfo = {
+  id: number;
+  kind: "move" | "resize";
+  x0: number;
+  y0: number;
+  start: number;
+  dur: number;
+  team: number;
+  active: boolean;
+  dMin: number;
+  targetTeam: number;
+};
+
+function DayBoard() {
+  const { colors } = useTheme();
+  const { t } = useLanguage();
+  const {
+    filteredAppointments, calendarDate, isAdmin, isPhone, todayStr,
+    openNewAppointment, openDetail, openAssignJob, handleDragEnd,
+  } = useSchedule();
+  const dayStr = dateToStr(calendarDate);
+  const appts = filteredAppointments.filter((a) => a.tarih === dayStr);
+  const rows = useRows(appts);
+  const { ref, width } = useWidth<HTMLDivElement>();
+
+  const LABEL_W = isPhone ? 92 : 148;
+  const ROW_H = 58;
+  const HEAD_H = 28;
+  const minHourW = isPhone ? 52 : 40;
+  const trackW = Math.max(width - LABEL_W - 2, (DAY_MIN / 60) * minHourW);
+  const ppm = trackW / DAY_MIN;
+
+  const [drag, setDrag] = useState<DragInfo | null>(null);
+  const dragRef = useRef<DragInfo | null>(null);
+  const [dropHover, setDropHover] = useState<{ team: number; min: number } | null>(null);
+  const [now, setNow] = useState(new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 60000);
+    return () => clearInterval(id);
+  }, []);
+
+  if (rows.length === 0) return <EmptyTeams />;
+
+  const setD = (d: DragInfo | null) => {
+    dragRef.current = d;
+    setDrag(d);
+  };
+
+  const minAt = (clientX: number, el: HTMLElement) => {
+    const x = clientX - el.getBoundingClientRect().left;
+    return Math.max(0, Math.min(DAY_MIN, x / ppm));
+  };
+
+  const onBlockDown = (e: RPointerEvent<HTMLDivElement>, a: Appointment, kind: "move" | "resize") => {
+    e.stopPropagation();
+    if (e.button !== 0) return;
+    const editable = isAdmin && a.status !== "DONE";
+    if (!editable && kind === "resize") return;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    setD({
+      id: a.id, kind, x0: e.clientX, y0: e.clientY, start: startMinOf(a), dur: durMinOf(a),
+      team: rowOf(rows, a), active: false, dMin: 0, targetTeam: rowOf(rows, a),
+    });
+  };
+
+  const onBlockMove = (e: RPointerEvent<HTMLDivElement>, a: Appointment) => {
+    const d = dragRef.current;
+    if (!d || d.id !== a.id) return;
+    const editable = isAdmin && a.status !== "DONE";
+    const dx = e.clientX - d.x0;
+    const dy = e.clientY - d.y0;
+    const active = d.active || (editable && Math.hypot(dx, dy) > 5);
+    if (!active) return;
+    const dMin = Math.round(dx / ppm / SNAP) * SNAP;
+    let targetTeam = d.targetTeam;
+    if (d.kind === "move") {
+      const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-team-row]") as HTMLElement | null;
+      const tid = hit ? Number(hit.dataset.teamRow) : NaN;
+      if (!isNaN(tid) && tid !== -1) targetTeam = tid;
+    }
+    setD({ ...d, active, dMin, targetTeam });
+  };
+
+  const onBlockUp = (a: Appointment) => {
+    const d = dragRef.current;
+    setD(null);
+    if (!d || d.id !== a.id) return;
+    if (!d.active) {
+      openDetail(a);
       return;
     }
-    openNewAppointment(arg.date);
-  };
-
-  // Tek tik zaten dateClick ile aciliyor; select yalnizca birden fazla dilim secilince plan acar
-  const onSelect = (arg: DateSelectArg) => {
-    ref.current?.getApi().unselect();
-    const minutes = Math.round((arg.end.getTime() - arg.start.getTime()) / 60000);
-    if (minutes <= SLOT_MIN) return;
-    openNewAppointment(arg.start, minutes);
-  };
-
-  const onEventClick = (arg: EventClickArg) => {
-    const ev = findEvent(arg.event.id);
-    if (ev) openDetailFromEvent(ev);
-  };
-
-  const onEventDrop = (arg: EventDropArg) => {
-    const start = arg.event.start;
-    if (!start) return arg.revert();
-    handleDragEnd(Number(arg.event.id), hhmm(start), dateToStr(start), { revert: arg.revert });
-  };
-
-  const onEventResize = (arg: EventResizeDoneArg) => {
-    const { start, end } = arg.event;
-    if (!start || !end) return arg.revert();
-    const hours = Math.round(((end.getTime() - start.getTime()) / 3600000) * 100) / 100;
-    handleDragEnd(Number(arg.event.id), hhmm(start), dateToStr(start), { duration: `${hours}saat`, revert: arg.revert });
-  };
-
-  const renderEvent = (arg: EventContentArg) => {
-    const p = arg.event.extendedProps as { durum?: string; customerName?: string; tur?: string; ekipAdi?: string; renk?: string };
-    const mark = p.durum === "done" ? "✓ " : p.durum === "overdue" ? "⚠ " : "";
-    if (arg.view.type === "dayGridMonth") {
-      return (
-        <div className="lm-ev-month">
-          <span className="lm-dot" style={{ background: p.renk }} />
-          <span className="lm-ev-time">{arg.timeText}</span>
-          <span className="lm-ev-title">{mark}{p.customerName}</span>
-        </div>
-      );
+    if (d.kind === "move") {
+      const start = Math.max(DAY_START_MIN, Math.min(DAY_END_MIN - d.dur, d.start + d.dMin));
+      handleDragEnd(a.id, minToHHMM(start), a.tarih, { teamId: d.targetTeam !== d.team ? d.targetTeam : undefined });
+    } else {
+      const dur = Math.max(30, Math.min(DAY_END_MIN - d.start, d.dur + d.dMin));
+      if (dur !== d.dur) handleDragEnd(a.id, a.startTime, a.tarih, { duration: `${Math.round((dur / 60) * 100) / 100}saat` });
     }
-    return (
-      <div className="lm-ev">
-        <div className="lm-ev-time">{arg.timeText}</div>
-        <div className="lm-ev-title">{mark}{p.customerName}</div>
-        <div className="lm-ev-sub">{[p.tur, p.ekipAdi].filter(Boolean).join(" · ")}</div>
-      </div>
-    );
   };
 
-  const now = new Date();
-  const scrollHour = Math.min(20, Math.max(8, now.getHours() - 1));
-  const coarse = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
+  // Bos yere tiklama: o ekip ve (yarim saate yuvarlanmis) saatte yeni plan
+  const onTrackClick = (e: RMouseEvent<HTMLDivElement>, row: Row) => {
+    if (!isAdmin || row.orphan) return;
+    const m = Math.floor(minAt(e.clientX, e.currentTarget) / 30) * 30;
+    const start = Math.min(DAY_START_MIN + m, DAY_END_MIN - 60);
+    const d = new Date(calendarDate);
+    d.setHours(Math.floor(start / 60), start % 60, 0, 0);
+    openNewAppointment(d, undefined, row.id);
+  };
 
-  const css = `
-.loomy-fc {
-  --fc-border-color: ${colors.border};
-  --fc-page-bg-color: ${colors.bgCard2};
-  --fc-neutral-bg-color: ${colors.bgInput};
-  --fc-today-bg-color: ${colors.primary}12;
-  --fc-now-indicator-color: ${colors.danger};
-  --fc-highlight-color: ${colors.primary}26;
-  --fc-event-selected-overlay-color: rgba(0,0,0,0.08);
-  color: ${colors.text};
-  font-family: inherit;
-  font-size: 13px;
-}
-.loomy-fc a { color: inherit; text-decoration: none; }
-.loomy-fc .fc-col-header-cell-cushion { color: ${colors.textSecondary}; font-weight: 600; padding: 8px 4px; }
-.loomy-fc .fc-day-today .fc-col-header-cell-cushion,
-.loomy-fc .fc-day-today .fc-daygrid-day-number { color: ${colors.primary}; font-weight: 700; }
-.loomy-fc .fc-timegrid-slot-label-cushion { color: ${colors.textMuted}; font-size: 11px; }
-.loomy-fc .fc-timegrid-slot { height: 2.4em; }
-.loomy-fc .fc-timegrid-slot-minor { border-top-style: dotted; border-top-color: ${colors.border}80; }
-.loomy-fc .fc-daygrid-day-number { color: ${colors.textSecondary}; font-size: 12px; padding: 6px; }
-.loomy-fc .fc-daygrid-day { cursor: pointer; }
-.loomy-fc .fc-daygrid-day:hover { background: ${colors.primary}0A; }
-.loomy-fc .fc-timegrid-col.fc-day:hover { background: ${colors.primary}06; }
-.loomy-fc .fc-scrollgrid { border-radius: 14px; overflow: hidden; border-color: ${colors.borderAlt}; }
-.loomy-fc .fc-timegrid-event, .loomy-fc .fc-daygrid-event { border-radius: 6px; border-width: 0 0 0 3px; box-shadow: none; }
-.loomy-fc .fc-daygrid-event { background: transparent !important; border: 0; }
-.loomy-fc .fc-daygrid-event:hover { background: ${colors.bgInput} !important; }
-.loomy-fc .fc-event { cursor: pointer; }
-.loomy-fc .lm-ev-done { opacity: 0.55; }
-.loomy-fc .lm-ev { padding: 2px 4px; overflow: hidden; line-height: 1.25; color: ${colors.text}; }
-.loomy-fc .lm-ev-time { font-size: 11px; color: ${colors.textSecondary}; }
-.loomy-fc .lm-ev-title { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.loomy-fc .lm-ev-sub { font-size: 11px; color: ${colors.textSecondary}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.loomy-fc .lm-ev-month { display: flex; align-items: center; gap: 4px; overflow: hidden; padding: 1px 2px; color: ${colors.text}; }
-.loomy-fc .lm-ev-month .lm-ev-title { font-size: 12px; font-weight: 500; }
-.loomy-fc .lm-ev-month .lm-ev-time { flex-shrink: 0; }
-.loomy-fc .lm-dot { width: 7px; height: 7px; border-radius: 4px; flex-shrink: 0; }
-.loomy-fc .lm-ev-overdue .lm-ev-title { color: ${colors.danger}; }
-.loomy-fc .fc-daygrid-more-link { color: ${colors.primary}; font-weight: 600; font-size: 12px; }
-.loomy-fc .fc-popover { background: ${colors.bgCard}; border-color: ${colors.border}; border-radius: 10px; overflow: hidden; }
-.loomy-fc .fc-popover-header { background: ${colors.bgInput}; color: ${colors.text}; }
-.loomy-fc .fc-event-mirror { opacity: 0.85; }
-`;
+  // Planlanacak isler listesinden birakma
+  const onTrackDragOver = (e: DragEvent<HTMLDivElement>, row: Row) => {
+    if (!isAdmin || row.orphan || dragState.kind !== "awaiting") return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    const m = Math.floor(minAt(e.clientX, e.currentTarget) / SNAP) * SNAP;
+    if (!dropHover || dropHover.team !== row.id || dropHover.min !== m) setDropHover({ team: row.id, min: m });
+  };
+  const onTrackDrop = (e: DragEvent<HTMLDivElement>, row: Row) => {
+    e.preventDefault();
+    const job = dragState.job;
+    setDropHover(null);
+    endDrag();
+    if (!job || row.orphan) return;
+    const m = Math.floor(minAt(e.clientX, e.currentTarget) / SNAP) * SNAP;
+    const start = Math.min(DAY_START_MIN + m, DAY_END_MIN - 60);
+    const d = new Date(calendarDate);
+    d.setHours(Math.floor(start / 60), start % 60, 0, 0);
+    openAssignJob(job, { date: d, teamId: row.id, withTime: true });
+  };
+
+  const hourW = 60 * ppm;
+  const grid: CSSProperties = {
+    backgroundImage: `repeating-linear-gradient(to right, ${colors.border} 0 1px, transparent 1px ${hourW / 2}px, ${colors.border}55 ${hourW / 2}px ${hourW / 2 + 1}px, transparent ${hourW / 2 + 1}px ${hourW}px)`,
+  };
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const showNow = dayStr === todayStr && nowMin >= DAY_START_MIN && nowMin <= DAY_END_MIN;
+  const hours = Array.from({ length: DAY_MIN / 60 }, (_, i) => DAY_START_MIN / 60 + i);
+  const sticky: CSSProperties = { position: "sticky", left: 0, zIndex: 3, background: colors.bgCard2 };
+
+  const dragged = drag?.active ? appts.find((a) => a.id === drag.id) : undefined;
 
   return (
     <View>
-      <style>{css}</style>
-      <View
-        className="rounded-2xl border overflow-hidden"
-        style={{ backgroundColor: colors.bgCard2, borderColor: colors.borderAlt }}
-      >
-        <div className="loomy-fc">
-          <FullCalendar
-            ref={ref}
-            plugins={[timeGridPlugin, dayGridPlugin, interactionPlugin]}
-            initialView={VIEW_BY_MODE[calendarMode] || "timeGridDay"}
-            initialDate={calendarDate}
-            views={{ timeGrid3Day: { type: "timeGrid", duration: { days: 3 } } }}
-            headerToolbar={false}
-            locales={[trLocale]}
-            locale={locale?.startsWith("tr") ? "tr" : "en"}
-            firstDay={1}
-            height={isMonth ? "auto" : isPhone ? 560 : 640}
-            allDaySlot={false}
-            slotMinTime="08:00:00"
-            slotMaxTime="23:00:00"
-            slotDuration="00:30:00"
-            snapDuration="00:15:00"
-            scrollTime={`${pad(scrollHour)}:00:00`}
-            slotLabelFormat={{ hour: "2-digit", minute: "2-digit", hour12: false }}
-            eventTimeFormat={{ hour: "2-digit", minute: "2-digit", hour12: false }}
-            dayHeaderFormat={isPhone && !isMonth ? { weekday: "short", day: "numeric" } : isMonth ? { weekday: "short" } : { weekday: "short", day: "numeric", month: "short" }}
-            nowIndicator
-            dayMaxEvents={isPhone ? 2 : 3}
-            events={fcEvents}
-            eventContent={renderEvent}
-            eventClick={onEventClick}
-            dateClick={onDateClick}
-            selectable={isAdmin && !isMonth}
-            selectMirror
-            selectAllow={(span) => span.start.toDateString() === new Date(span.end.getTime() - 1).toDateString()}
-            select={onSelect}
-            editable={isAdmin}
-            eventDurationEditable={isAdmin}
-            eventDrop={onEventDrop}
-            eventResize={onEventResize}
-            eventOverlap
-            eventLongPressDelay={350}
-            selectLongPressDelay={350}
-          />
+      <View className="rounded-2xl border overflow-hidden" style={{ backgroundColor: colors.bgCard2, borderColor: colors.borderAlt }}>
+        <div ref={ref} style={{ overflowX: "auto", fontFamily: FONT, color: colors.text, userSelect: drag ? "none" : undefined }}>
+          <div style={{ width: LABEL_W + trackW, position: "relative" }}>
+            {/* Saat basligi */}
+            <div style={{ display: "flex", height: HEAD_H, borderBottom: `1px solid ${colors.border}` }}>
+              <div style={{ ...sticky, width: LABEL_W, flexShrink: 0, borderRight: `1px solid ${colors.border}` }} />
+              <div style={{ position: "relative", width: trackW }}>
+                {hours.map((h, i) => (
+                  <div key={h} style={{ position: "absolute", left: i * hourW + 4, top: 7, fontSize: 11, color: colors.textMuted }}>
+                    {pad(h)}:00
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {rows.map((row) => {
+              const rowAppts = appts.filter((a) => rowOf(rows, a) === row.id);
+              const hover = dropHover?.team === row.id ? dropHover : null;
+              return (
+                <div key={row.id} data-team-row={row.id} style={{ display: "flex", height: ROW_H, borderBottom: `1px solid ${colors.border}` }}>
+                  <div style={{ ...sticky, width: LABEL_W, flexShrink: 0, display: "flex", alignItems: "center", gap: 8, padding: "0 10px", borderRight: `1px solid ${colors.border}`, boxShadow: `inset 3px 0 0 ${row.color}` }}>
+                    <span style={{ width: 8, height: 8, borderRadius: 4, background: row.color, flexShrink: 0 }} />
+                    <span style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: row.orphan ? colors.textMuted : colors.text }}>
+                      {row.name}
+                    </span>
+                  </div>
+                  <div
+                    style={{ position: "relative", width: trackW, cursor: isAdmin && !row.orphan ? "copy" : "default", ...grid, backgroundColor: hover ? `${colors.primary}0F` : undefined }}
+                    onClick={(e) => onTrackClick(e, row)}
+                    onDragOver={(e) => onTrackDragOver(e, row)}
+                    onDragLeave={() => setDropHover(null)}
+                    onDrop={(e) => onTrackDrop(e, row)}
+                  >
+                    {hover ? (
+                      <div style={{ position: "absolute", left: hover.min * ppm, top: 5, bottom: 5, width: 60 * ppm, borderRadius: 6, border: `2px dashed ${colors.primary}`, background: `${colors.primary}14`, pointerEvents: "none", fontSize: 11, color: colors.primary, padding: "2px 6px", fontWeight: 600 }}>
+                        {minToHHMM(DAY_START_MIN + hover.min)}
+                      </div>
+                    ) : null}
+                    {rowAppts.map((a) => (
+                      <Block
+                        key={a.id}
+                        a={a}
+                        left={(startMinOf(a) - DAY_START_MIN) * ppm}
+                        width={durMinOf(a) * ppm}
+                        color={row.color}
+                        todayStr={todayStr}
+                        editable={isAdmin && a.status !== "DONE"}
+                        faded={drag?.active && drag.id === a.id}
+                        onDown={(e, kind) => onBlockDown(e, a, kind)}
+                        onMove={(e) => onBlockMove(e, a)}
+                        onUp={() => onBlockUp(a)}
+                        onCancel={() => setD(null)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+
+            {/* Suruklenen blogun hayaleti: hedef ekip satirinda ve yeni saatte */}
+            {drag?.active && dragged ? (() => {
+              const idx = rows.findIndex((r) => r.id === (drag.kind === "move" ? drag.targetTeam : drag.team));
+              const start = drag.kind === "move" ? Math.max(DAY_START_MIN, Math.min(DAY_END_MIN - drag.dur, drag.start + drag.dMin)) : drag.start;
+              const dur = drag.kind === "resize" ? Math.max(30, Math.min(DAY_END_MIN - drag.start, drag.dur + drag.dMin)) : drag.dur;
+              const color = rows[idx]?.color || colors.primary;
+              return (
+                <div style={{ position: "absolute", top: HEAD_H + 1 + idx * (ROW_H + 1) + 5, left: LABEL_W + (start - DAY_START_MIN) * ppm, width: dur * ppm, height: ROW_H - 10, borderRadius: 8, background: `${color}40`, border: `2px solid ${color}`, pointerEvents: "none", zIndex: 5, padding: "3px 7px", fontSize: 11, fontWeight: 700, color: colors.text, boxShadow: "0 6px 16px rgba(0,0,0,0.18)" }}>
+                  {minToHHMM(start)} – {minToHHMM(start + dur)}
+                  <div style={{ fontWeight: 600, fontSize: 12, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{dragged.customerName}</div>
+                </div>
+              );
+            })() : null}
+
+            {showNow ? (
+              <div style={{ position: "absolute", top: HEAD_H, bottom: 0, left: LABEL_W + (nowMin - DAY_START_MIN) * ppm, width: 2, background: colors.danger, zIndex: 2, pointerEvents: "none" }} />
+            ) : null}
+          </div>
         </div>
       </View>
-      {isAdmin ? (
-        <Text className="text-[11px] mt-2 px-1" style={{ color: colors.textMuted }}>
-          {coarse ? t("sch.calendarHintTouch") : t("sch.calendarHint")}
-        </Text>
-      ) : null}
+      {isAdmin ? <Hint text={t("sch.boardHintDay")} /> : null}
     </View>
   );
+}
+
+function Block(props: {
+  a: Appointment;
+  left: number;
+  width: number;
+  color: string;
+  todayStr: string;
+  editable: boolean;
+  faded?: boolean;
+  onDown: (e: RPointerEvent<HTMLDivElement>, kind: "move" | "resize") => void;
+  onMove: (e: RPointerEvent<HTMLDivElement>) => void;
+  onUp: () => void;
+  onCancel: () => void;
+}) {
+  const { colors } = useTheme();
+  const { a, left, width, color, todayStr, editable, faded } = props;
+  const done = a.status === "DONE";
+  const overdue = !done && a.tarih < todayStr;
+  const start = startMinOf(a);
+  const end = start + durMinOf(a);
+  const narrow = width < 80;
+  return (
+    <div
+      title={`${a.startTime}–${minToHHMM(end)} · ${a.customerName} · ${a.tur}`}
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => props.onDown(e, "move")}
+      onPointerMove={props.onMove}
+      onPointerUp={props.onUp}
+      onPointerCancel={props.onCancel}
+      style={{
+        position: "absolute", left: left + 1, top: 5, width: Math.max(width - 2, 18), height: 48,
+        borderRadius: 8, background: `${color}24`, borderLeft: `3px solid ${overdue ? colors.danger : color}`,
+        padding: "4px 8px", boxSizing: "border-box", overflow: "hidden",
+        cursor: editable ? "grab" : "pointer", opacity: faded ? 0.35 : done ? 0.55 : 1,
+        touchAction: editable ? "none" : "auto", zIndex: 1,
+      }}
+    >
+      <div style={{ fontSize: 12, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: overdue ? colors.danger : colors.text }}>
+        {done ? "✓ " : overdue ? "⚠ " : ""}{a.customerName}
+      </div>
+      {!narrow ? (
+        <div style={{ fontSize: 11, color: colors.textSecondary, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginTop: 1 }}>
+          {a.startTime}–{minToHHMM(end)} · {a.tur}
+        </div>
+      ) : null}
+      {editable ? (
+        <div
+          onPointerDown={(e) => props.onDown(e, "resize")}
+          onPointerMove={props.onMove}
+          onPointerUp={props.onUp}
+          style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: 8, cursor: "ew-resize" }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Hafta / 3 gun
+
+function WeekBoard() {
+  const { colors } = useTheme();
+  const { t } = useLanguage();
+  const {
+    filteredAppointments, visibleRange, isAdmin, isPhone, todayStr,
+    openNewAppointment, openDetail, openAssignJob, handleDragEnd, openDay,
+  } = useSchedule();
+  const days: string[] = [];
+  for (let d = strToDate(visibleRange.from); dateToStr(d) <= visibleRange.to; d.setDate(d.getDate() + 1)) days.push(dateToStr(d));
+  const appts = filteredAppointments.filter((a) => a.tarih >= visibleRange.from && a.tarih <= visibleRange.to);
+  const rows = useRows(appts);
+  const [hoverCell, setHoverCell] = useState<string | null>(null);
+
+  if (rows.length === 0) return <EmptyTeams />;
+
+  const LABEL_W = isPhone ? 84 : 140;
+  const MAX_CHIPS = isPhone ? 2 : 3;
+  const dayShort = [t("dayShort.sun"), t("dayShort.mon"), t("dayShort.tue"), t("dayShort.wed"), t("dayShort.thu"), t("dayShort.fri"), t("dayShort.sat")];
+  const cols = `${LABEL_W}px repeat(${days.length}, minmax(${isPhone ? 96 : 110}px, 1fr))`;
+
+  const accepts = () => isAdmin && (dragState.kind === "awaiting" || dragState.kind === "planned");
+  const onDrop = (e: DragEvent<HTMLDivElement>, row: Row, day: string) => {
+    e.preventDefault();
+    const { job, kind } = dragState;
+    setHoverCell(null);
+    endDrag();
+    if (!job || row.orphan) return;
+    if (kind === "awaiting") openAssignJob(job, { date: strToDate(day), teamId: row.id });
+    else handleDragEnd(job.id, job.startTime, day, { teamId: row.id !== job.ekipId ? row.id : undefined });
+  };
+
+  const cellBase: CSSProperties = { borderRight: `1px solid ${colors.border}`, borderBottom: `1px solid ${colors.border}` };
+
+  return (
+    <View>
+      <View className="rounded-2xl border overflow-hidden" style={{ backgroundColor: colors.bgCard2, borderColor: colors.borderAlt }}>
+        <div style={{ overflowX: "auto", fontFamily: FONT, color: colors.text }}>
+          <div style={{ display: "grid", gridTemplateColumns: cols, minWidth: "100%" }}>
+            {/* Baslik: gunler */}
+            <div style={{ ...cellBase, position: "sticky", left: 0, zIndex: 2, background: colors.bgCard2 }} />
+            {days.map((day) => {
+              const d = strToDate(day);
+              const isToday = day === todayStr;
+              return (
+                <div
+                  key={day}
+                  onClick={() => openDay(d)}
+                  title={t("sch.openDay")}
+                  style={{ ...cellBase, padding: "8px 6px", textAlign: "center", cursor: "pointer", fontSize: 12, fontWeight: 600, color: isToday ? colors.primary : colors.textSecondary, background: isToday ? `${colors.primary}10` : undefined }}
+                >
+                  {dayShort[d.getDay()]} {d.getDate()}
+                </div>
+              );
+            })}
+
+            {rows.map((row) => (
+              <RowCells key={row.id}>
+                <div style={{ ...cellBase, position: "sticky", left: 0, zIndex: 2, background: colors.bgCard2, display: "flex", alignItems: "center", gap: 8, padding: "0 10px", boxShadow: `inset 3px 0 0 ${row.color}` }}>
+                  <span style={{ width: 8, height: 8, borderRadius: 4, background: row.color, flexShrink: 0 }} />
+                  <span style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: row.orphan ? colors.textMuted : colors.text }}>{row.name}</span>
+                </div>
+                {days.map((day) => {
+                  const key = `${row.id}|${day}`;
+                  const list = appts
+                    .filter((a) => a.tarih === day && rowOf(rows, a) === row.id)
+                    .sort((a, b) => a.startTime.localeCompare(b.startTime));
+                  const hover = hoverCell === key;
+                  return (
+                    <div
+                      key={key}
+                      onClick={() => !row.orphan && openNewAppointment(strToDate(day), undefined, row.id)}
+                      onDragOver={(e) => {
+                        if (!accepts() || row.orphan) return;
+                        e.preventDefault();
+                        if (hoverCell !== key) setHoverCell(key);
+                      }}
+                      onDragLeave={() => hover && setHoverCell(null)}
+                      onDrop={(e) => onDrop(e, row, day)}
+                      style={{
+                        ...cellBase, minHeight: 64, padding: 4, display: "flex", flexDirection: "column", gap: 3,
+                        cursor: isAdmin && !row.orphan ? "copy" : "default",
+                        background: hover ? `${colors.primary}14` : day === todayStr ? `${colors.primary}08` : undefined,
+                        outline: hover ? `2px dashed ${colors.primary}` : undefined, outlineOffset: -3,
+                      }}
+                    >
+                      {list.slice(0, MAX_CHIPS).map((a) => {
+                        const done = a.status === "DONE";
+                        const overdue = !done && a.tarih < todayStr;
+                        const editable = isAdmin && !done;
+                        return (
+                          <div
+                            key={a.id}
+                            draggable={editable}
+                            onDragStart={(e) => {
+                              startDrag(a, "planned");
+                              e.dataTransfer.effectAllowed = "move";
+                              e.dataTransfer.setData("text/plain", String(a.id));
+                            }}
+                            onDragEnd={() => {
+                              endDrag();
+                              setHoverCell(null);
+                            }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openDetail(a);
+                            }}
+                            title={`${a.startTime} · ${a.customerName} · ${a.tur}`}
+                            style={{
+                              borderRadius: 6, background: `${row.color}22`, borderLeft: `3px solid ${overdue ? colors.danger : row.color}`,
+                              padding: "3px 6px", fontSize: 11.5, lineHeight: "15px", cursor: editable ? "grab" : "pointer",
+                              opacity: done ? 0.55 : 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+                            }}
+                          >
+                            <span style={{ fontWeight: 700, color: colors.textSecondary }}>{a.startTime}</span>{" "}
+                            <span style={{ fontWeight: 600, color: overdue ? colors.danger : colors.text }}>{done ? "✓ " : ""}{a.customerName}</span>
+                          </div>
+                        );
+                      })}
+                      {list.length > MAX_CHIPS ? (
+                        <div
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openDay(strToDate(day));
+                          }}
+                          style={{ fontSize: 11, fontWeight: 600, color: colors.primary, padding: "0 4px", cursor: "pointer" }}
+                        >
+                          +{list.length - MAX_CHIPS} {t("sch.more")}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </RowCells>
+            ))}
+          </div>
+        </div>
+      </View>
+      {isAdmin ? <Hint text={t("sch.boardHintWeek")} /> : null}
+    </View>
+  );
+}
+
+/** Grid icinde satir hucrelerini gruplamak icin (display: contents) */
+function RowCells({ children }: { children: ReactNode }) {
+  return <div style={{ display: "contents" }}>{children}</div>;
 }

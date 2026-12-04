@@ -577,7 +577,7 @@
   "sch.errorInvalidTime": "Geçerli bir saat girin (SS:DD, örn. 14:30).",
   "sch.errorTimeRange": "Plan 08:00'de başlayıp en geç 23:00'te bitmelidir.",
   "sch.errorConflict": "Çakışma",
-  "sch.errorConflictMsg": "\"{name}\" planı {time} - {duration} arasında bu ekip için zaten tanımlı. Farklı bir saat seçin.",
+  "sch.errorConflictMsg": "\"{name}\" planı bu ekip için {time} saatinde ({duration}) zaten var. Farklı bir saat veya ekip seçin.",
   "sch.errorSave": "İşlem başarısız.",
   "sch.errorDrag": "Plan taşınamadı.",
   "sch.errorLoad": "Veriler yüklenirken bir hata oluştu.",
@@ -1261,5 +1261,10 @@
   "sch.calendarHintTouch": "Boş bir saate dokunarak plan ekleyin; taşımak için plana basılı tutup sürükleyin.",
   "sch.prev": "Önceki",
   "sch.next": "Sonraki",
-  "sch.serviceFormShort": "Servis formu"
+  "sch.serviceFormShort": "Servis formu",
+  "sch.noTeamRow": "Ekipsiz",
+  "sch.boardHintDay": "Boş bir yere tıklayarak o ekibe plan ekleyin. Planı sürükleyerek saatini veya ekibini değiştirin, sağ kenarından çekerek süresini uzatın. Planlanacak işleri listeden ekibin satırına sürükleyebilirsiniz.",
+  "sch.boardHintWeek": "Hücreye tıklayarak o ekibe o gün için plan ekleyin. Planı başka güne veya ekibe sürükleyin. Planlanacak işleri listeden hücreye sürükleyebilirsiniz. Saat ayrıntısı için gün başlığına tıklayın.",
+  "sch.openDay": "Günü aç",
+  "sch.dragToPlan": "Takvimde bir ekibin satırına sürükleyin"
 }
