@@ -1,9 +1,12 @@
-import { View, Text, ActivityIndicator, ScrollView, useWindowDimensions } from "react-native";
+import { useState } from "react";
+import { View, Text, ActivityIndicator, ScrollView, useWindowDimensions, TouchableOpacity } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../contexts/ThemeContext";
 import { useLanguage } from "../../contexts/LanguageContext";
 import { ScheduleProvider, useSchedule } from "../../components/schedule/ScheduleContext";
 import ScreenHeader from "../../components/ScreenHeader";
-import TeamsSection from "../../components/schedule/TeamsSection";
+import TeamsManagerModal from "../../components/schedule/modals/TeamsManagerModal";
+import DaySummary from "../../components/schedule/DaySummary";
 import CalendarToolbar from "../../components/schedule/CalendarToolbar";
 import CalendarNavigator from "../../components/schedule/CalendarNavigator";
 import CalendarView from "../../components/schedule/CalendarView";
@@ -50,6 +53,8 @@ function ScheduleScreenInner() {
   const { width } = useWindowDimensions();
   // Genis ekranda planlanacak isler takvimin yaninda: isi surukleyip ekibin satirina birakmak icin
   const wide = width >= 1200;
+  // Telefonda varsayilan: bugunun isleri liste olarak; cizelge istege bagli
+  const [phoneView, setPhoneView] = useState<"list" | "board">("list");
 
   if (loading) {
     return (
@@ -79,38 +84,61 @@ function ScheduleScreenInner() {
     <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} indicatorStyle={colors.indicatorBg as any}>
       <View className={`w-full ${wide ? "max-w-[1440px]" : "max-w-6xl"} mx-auto px-4 pt-4 pb-8`}>
         <ScreenHeader title={t("sch.title")} subtitle={t("sch.subtitle")} />
+        {/* Telefonda kuyruk satiri ayni bilgiyi veriyor; tekrar etmesin */}
+        {isPhone ? null : <DaySummary />}
         {wide ? (
+          // Genis ekran: solda is kuyrugu (takvime surukle), sagda takvim. Liste yok: takvim ayni bilgiyi gosteriyor.
           <View className="flex-row gap-4 items-start">
             <View style={{ width: 320 }}>
               <AwaitingJobsSection sidebar />
             </View>
             <View className="flex-1" style={{ minWidth: 0 }}>
-              <CalendarToolbar />
-              <CalendarNavigator />
+              <View className="flex-row items-center gap-3 mb-3">
+                <View className="flex-1" style={{ minWidth: 0 }}>
+                  <CalendarNavigator inline />
+                </View>
+                <CalendarToolbar inline />
+              </View>
               {calendar}
-              <PlanList />
             </View>
           </View>
-        ) : (
+        ) : !isPhone ? (
           <>
             <AwaitingJobsSection />
             <CalendarToolbar />
             <CalendarNavigator />
-            {isPhone ? (
-              <>
-                <PlanList />
-                {calendar}
-              </>
-            ) : (
-              <>
-                {calendar}
-                <PlanList />
-              </>
-            )}
+            {calendar}
+          </>
+        ) : (
+          <>
+            <AwaitingJobsSection collapsible />
+            <CalendarToolbar />
+            <CalendarNavigator />
+            <View className="flex-row rounded-lg p-0.5 mb-3 self-start" style={{ backgroundColor: colors.bgInput }}>
+              {(["list", "board"] as const).map((v) => {
+                const active = phoneView === v;
+                return (
+                  <TouchableOpacity
+                    key={v}
+                    className="flex-row items-center px-4 h-8 rounded-md"
+                    style={{ backgroundColor: active ? colors.bgCard : "transparent" }}
+                    onPress={() => setPhoneView(v)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Ionicons name={v === "list" ? "list-outline" : "grid-outline"} size={14} color={active ? colors.text : colors.textSecondary} />
+                    <Text className="text-xs font-semibold ml-1.5" style={{ color: active ? colors.text : colors.textSecondary }}>
+                      {v === "list" ? t("sch.viewList") : t("sch.viewBoard")}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            {phoneView === "list" ? <PlanList /> : calendar}
           </>
         )}
-        <TeamsSection />
 
+        <TeamsManagerModal />
         <TeamModal />
         <TeamFilterModal />
         <AppointmentModal />

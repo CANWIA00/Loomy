@@ -5,25 +5,29 @@ import { useTheme } from "../../contexts/ThemeContext";
 import { useLanguage } from "../../contexts/LanguageContext";
 import { useSchedule } from "./ScheduleContext";
 
-/** Gorunum (gun/hafta/ay), ekip filtresi ve yeni plan. Filtre takvim ve plan listesi icin ortaktir. */
-export default function CalendarToolbar() {
+/**
+ * Gorunum (gun/hafta/ay), ekip filtresi, ekipleri yonet ve yeni plan.
+ * Filtre takvim ve listede ortaktir. Telefonda ikincil butonlar yalnizca ikon (tek satira sigsin).
+ */
+export default function CalendarToolbar({ inline = false }: { inline?: boolean }) {
   const { colors } = useTheme();
   const { t } = useLanguage();
-  const { mode, setMode, selectedTeamFilter, setSelectedTeamFilter, showTeamFilter, openNewAppointment, isPhone, isAdmin, teams } =
-    useSchedule();
+  const {
+    mode, setMode, selectedTeamFilter, setSelectedTeamFilter, showTeamFilter, openNewAppointment,
+    isPhone, isAdmin, teams, openTeamsManager,
+  } = useSchedule();
   const teamFiltered = !!selectedTeamFilter;
   const teamColor = teams.find((x) => x.name === selectedTeamFilter)?.color;
 
   return (
-    <View className="flex-row flex-wrap gap-2 mb-3 items-center">
-      {/* Gorunum: tek parca segment */}
+    <View className={`flex-row ${isPhone ? "" : "flex-wrap"} gap-2 items-center ${inline ? "" : "mb-3"}`}>
       <View className="flex-row rounded-lg p-0.5" style={{ backgroundColor: colors.bgInput }}>
         {(["day", "week", "month"] as Mode[]).map((m) => {
           const active = mode === m;
           return (
             <TouchableOpacity
               key={m}
-              className="px-4 h-8 rounded-md items-center justify-center"
+              className={`${isPhone ? "px-3" : "px-4"} h-8 rounded-md items-center justify-center`}
               style={{ backgroundColor: active ? colors.primary : "transparent" }}
               onPress={() => setMode(m)}
               accessibilityRole="button"
@@ -39,12 +43,12 @@ export default function CalendarToolbar() {
 
       <TouchableOpacity
         className="flex-row items-center h-9 px-3 border rounded-lg"
-        style={{ backgroundColor: teamFiltered ? colors.primary + "15" : colors.bgCard, borderColor: teamFiltered ? colors.primary : colors.border }}
+        style={{ flexShrink: 1, backgroundColor: teamFiltered ? colors.primary + "15" : colors.bgCard, borderColor: teamFiltered ? colors.primary : colors.border }}
         onPress={showTeamFilter}
         accessibilityRole="button"
       >
-        {teamColor ? <View className="w-2 h-2 rounded-full mr-2" style={{ backgroundColor: teamColor }} /> : <Ionicons name="people-outline" size={14} color={colors.textMuted} style={{ marginRight: 6 }} />}
-        <Text className="text-xs mr-2" style={{ color: colors.text }} numberOfLines={1}>
+        {teamColor ? <View className="w-2 h-2 rounded-full mr-2" style={{ backgroundColor: teamColor }} /> : <Ionicons name="funnel-outline" size={13} color={colors.textMuted} style={{ marginRight: 6 }} />}
+        <Text className="text-xs mr-1" style={{ color: colors.text, flexShrink: 1 }} numberOfLines={1}>
           {selectedTeamFilter || t("sch.allTeams")}
         </Text>
         <Ionicons name="chevron-down" size={14} color={colors.textMuted} />
@@ -61,15 +65,30 @@ export default function CalendarToolbar() {
         </TouchableOpacity>
       ) : null}
 
+      <View className="flex-1" />
+
+      {/* Ekip kurma/duzenleme: nadir is, ayri pencerede */}
+      <TouchableOpacity
+        className={`h-9 ${isPhone ? "w-9" : "px-3"} rounded-lg flex-row items-center justify-center border`}
+        style={{ borderColor: colors.border, backgroundColor: colors.bgCard }}
+        onPress={openTeamsManager}
+        accessibilityRole="button"
+        accessibilityLabel={t("sch.manageTeams")}
+      >
+        <Ionicons name="people-outline" size={16} color={colors.textSecondary} />
+        {isPhone ? null : <Text className="text-xs font-medium ml-1.5" style={{ color: colors.textSecondary }}>{t("sch.manageTeams")}</Text>}
+      </TouchableOpacity>
+
       {isAdmin ? (
         <TouchableOpacity
-          className="flex-row items-center h-9 px-3 rounded-lg ml-auto"
+          className={`h-9 ${isPhone ? "w-9" : "px-3"} rounded-lg flex-row items-center justify-center`}
           style={{ backgroundColor: colors.primary }}
           onPress={() => openNewAppointment()}
           accessibilityRole="button"
+          accessibilityLabel={t("sch.newPlan")}
         >
-          <Ionicons name="add" size={16} color="white" />
-          <Text className="text-xs font-semibold ml-1" style={{ color: "white" }}>{t("sch.newPlan")}</Text>
+          <Ionicons name="add" size={18} color="white" />
+          {isPhone ? null : <Text className="text-xs font-semibold ml-1" style={{ color: "white" }}>{t("sch.newPlan")}</Text>}
         </TouchableOpacity>
       ) : null}
     </View>
