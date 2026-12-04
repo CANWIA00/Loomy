@@ -4,6 +4,7 @@ import { useTheme } from "../../../contexts/ThemeContext";
 import { useLanguage } from "../../../contexts/LanguageContext";
 import { useSchedule } from "../ScheduleContext";
 import ModalShell from "../ModalShell";
+import { formatDuration } from "../../../utils/date";
 
 export default function DayListModal() {
   const { colors } = useTheme();
@@ -16,6 +17,7 @@ export default function DayListModal() {
     teams,
     openDetail,
     addPlanFromDayList,
+    isAdmin,
   } = useSchedule();
 
   return (
@@ -37,14 +39,14 @@ export default function DayListModal() {
       {dayListAppointments.length === 0 ? (
         <View className="py-8 items-center">
           <Ionicons name="calendar-outline" size={40} color={colors.textMuted} />
-          <Text className="text-sm mt-2" style={{ color: colors.textMuted }}>{t("sch.noPlanToday")}</Text>
-          <TouchableOpacity
+          <Text className="text-sm mt-2" style={{ color: colors.textMuted }}>{t("sch.noPlanDay")}</Text>
+          {isAdmin ? <TouchableOpacity
             className="mt-3 h-9 px-4 rounded-lg items-center justify-center"
             style={{ backgroundColor: colors.primary }}
             onPress={addPlanFromDayList}
           >
             <Text className="text-xs font-medium" style={{ color: "white" }}>+ {t("sch.newPlan")}</Text>
-          </TouchableOpacity>
+          </TouchableOpacity> : null}
         </View>
       ) : (
         <ScrollView className="max-h-[400px]" nestedScrollEnabled>
@@ -64,7 +66,7 @@ export default function DayListModal() {
                 <View className="flex-1">
                   <View className="flex-row items-center gap-2">
                     <Text className="text-sm font-semibold" style={{ color: colors.text }}>{a.startTime}</Text>
-                    <Text className="text-xs" style={{ color: colors.textMuted }}>- {a.duration}</Text>
+                    <Text className="text-xs" style={{ color: colors.textMuted }}>· {formatDuration(a.duration, { h: t("dur.h"), m: t("dur.m") })}</Text>
                   </View>
                   <Text className="text-sm font-medium" style={{ color: colors.text }}>{a.customerName}</Text>
                   <View className="flex-row items-center gap-2 mt-1">
@@ -86,14 +88,14 @@ export default function DayListModal() {
         </ScrollView>
       )}
 
-      {dayListAppointments.length > 0 && (
+      {isAdmin && dayListAppointments.length > 0 && (
         <TouchableOpacity
           className="mt-3 h-9 rounded-lg items-center justify-center flex-row gap-1"
           style={{ backgroundColor: colors.primary + '15' }}
           onPress={addPlanFromDayList}
         >
           <Ionicons name="add" size={16} color={colors.primary} />
-          <Text className="text-xs font-medium" style={{ color: colors.primary }}>+ {t("sch.newPlan")}</Text>
+          <Text className="text-xs font-medium" style={{ color: colors.primary }}>{t("sch.newPlan")}</Text>
         </TouchableOpacity>
       )}
     </ModalShell>

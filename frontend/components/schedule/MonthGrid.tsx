@@ -8,7 +8,7 @@ import { useSchedule } from "./ScheduleContext";
 export default function MonthGrid() {
   const { colors } = useTheme();
   const { t } = useLanguage();
-  const { calendarDate, events, appointments, openDayList, openDetailFromEvent } = useSchedule();
+  const { calendarDate, events, filteredAppointments, openDayList, openDetailFromEvent } = useSchedule();
 
   const year = calendarDate.getFullYear();
   const month = calendarDate.getMonth();
@@ -56,7 +56,10 @@ export default function MonthGrid() {
               onPress={() => {
                 if (!cell.date) return;
                 const dateStr = dateToStr(cell.date);
-                const dayAppts = appointments.filter((a) => a.tarih === dateStr);
+                // Gun listesi de takvimle ayni ekip filtresini kullanir
+                const dayAppts = filteredAppointments
+                  .filter((a) => a.tarih === dateStr)
+                  .sort((a, b) => a.startTime.localeCompare(b.startTime));
                 openDayList(cell.date, dayAppts);
               }}
               activeOpacity={0.7}
@@ -65,7 +68,7 @@ export default function MonthGrid() {
                 <Text
                   style={{
                     color: isToday ? colors.primary : colors.textSecondary,
-                    fontSize: 11,
+                    fontSize: 12,
                     fontWeight: isToday ? '700' : '500',
                     marginBottom: 2,
                   }}
@@ -88,14 +91,11 @@ export default function MonthGrid() {
                   onPress={() => openDetailFromEvent(ev)}
                   activeOpacity={0.7}
                 >
-                  <Text style={{ color: colors.text, fontSize: 9, fontWeight: '600', lineHeight: 12 }} numberOfLines={1}>{ev.title}</Text>
-                  {ev.notlar ? (
-                    <Text style={{ color: colors.textSecondary, fontSize: 7, lineHeight: 10 }} numberOfLines={1}>{ev.notlar}</Text>
-                  ) : null}
+                  <Text style={{ color: colors.text, fontSize: 11, fontWeight: '600', lineHeight: 14 }} numberOfLines={1}>{ev.customerName || ev.title}</Text>
                 </TouchableOpacity>
               ))}
               {dayEvents.length > 3 && (
-                <Text style={{ color: colors.primary, fontSize: 8, fontWeight: '600' }}>+{dayEvents.length - 3} {t("sch.more")}</Text>
+                <Text style={{ color: colors.primary, fontSize: 10, fontWeight: '600' }}>+{dayEvents.length - 3} {t("sch.more")}</Text>
               )}
             </TouchableOpacity>
           );

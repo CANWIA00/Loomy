@@ -2,8 +2,10 @@ import { View, Text, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../contexts/ThemeContext";
 import { useLanguage } from "../../contexts/LanguageContext";
-import { useSchedule } from "./ScheduleContext";
+import { useSchedule, rangeFor } from "./ScheduleContext";
+import { dateToStr } from "../../utils/date";
 
+/** Onceki / sonraki aralik, "Bugun" ve gosterilen aralik basligi */
 export default function CalendarNavigator() {
   const { colors } = useTheme();
   const { t } = useLanguage();
@@ -21,62 +23,51 @@ export default function CalendarNavigator() {
     setCalendarDate(d);
   };
 
+  const months = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"].map((m) => t(`month.${m}`));
+  const days = [t("day.sunday"), t("day.monday"), t("day.tuesday"), t("day.wednesday"), t("day.thursday"), t("day.friday"), t("day.saturday")];
+
+  // Okunur baslik: "Cuma, 5 Aralik 2026" · "1 – 7 Aralik 2026" · "28 Kasim – 4 Aralik 2026" · "Aralik 2026"
+  const { from, to } = rangeFor(mode, calendarDate);
   const label = (() => {
-    const d = new Date(calendarDate);
-    const dd = String(d.getDate()).padStart(2, "0");
-    const mm = String(d.getMonth() + 1).padStart(2, "0");
-    const yyyy = d.getFullYear();
-    if (mode === "day") return `${dd}/${mm}/${yyyy}`;
-    if (mode === "3days") {
-      const end = new Date(d);
-      end.setDate(d.getDate() + 2);
-      return `${dd}/${mm} - ${String(end.getDate()).padStart(2, "0")}/${String(end.getMonth() + 1).padStart(2, "0")}/${end.getFullYear()}`;
-    }
-    if (mode === "week") {
-      const weekStart = new Date(d);
-      // Hafta pazartesi baslar (takvim ve plan listesiyle ayni)
-      weekStart.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-      const weekEnd = new Date(weekStart);
-      weekEnd.setDate(weekStart.getDate() + 6);
-      const ws = String(weekStart.getDate()).padStart(2, "0");
-      const wsm = String(weekStart.getMonth() + 1).padStart(2, "0");
-      const wsy = weekStart.getFullYear();
-      const we = String(weekEnd.getDate()).padStart(2, "0");
-      const wem = String(weekEnd.getMonth() + 1).padStart(2, "0");
-      const wey = weekEnd.getFullYear();
-      return `${ws}/${wsm}/${wsy} - ${we}/${wem}/${wey}`;
-    }
-    const aylar = [t("month.january"), t("month.february"), t("month.march"), t("month.april"), t("month.may"), t("month.june"), t("month.july"), t("month.august"), t("month.september"), t("month.october"), t("month.november"), t("month.december")];
-    return `${aylar[d.getMonth()]} ${yyyy}`;
+    if (mode === "month") return `${months[from.getMonth()]} ${from.getFullYear()}`;
+    if (mode === "day") return `${days[from.getDay()]}, ${from.getDate()} ${months[from.getMonth()]} ${from.getFullYear()}`;
+    const sameMonth = from.getMonth() === to.getMonth() && from.getFullYear() === to.getFullYear();
+    const sameYear = from.getFullYear() === to.getFullYear();
+    const left = sameMonth ? `${from.getDate()}` : `${from.getDate()} ${months[from.getMonth()]}${sameYear ? "" : ` ${from.getFullYear()}`}`;
+    return `${left} – ${to.getDate()} ${months[to.getMonth()]} ${to.getFullYear()}`;
   })();
 
+  const todayStr = dateToStr(new Date());
+  const showingToday = dateToStr(from) <= todayStr && todayStr <= dateToStr(to);
+
+  const navBtn = (icon: "chevron-back" | "chevron-forward", dir: 1 | -1) => (
+    <TouchableOpacity
+      className="h-9 w-9 rounded-lg items-center justify-center"
+      style={{ backgroundColor: colors.bgInput }}
+      onPress={() => step(dir)}
+      accessibilityRole="button"
+      accessibilityLabel={dir === -1 ? t("sch.prev") : t("sch.next")}
+    >
+      <Ionicons name={icon} size={16} color={colors.textSecondary} />
+    </TouchableOpacity>
+  );
+
   return (
-    <View className="rounded-2xl border p-3 mb-6" style={{ backgroundColor: colors.bgCard2, borderColor: colors.borderAlt }}>
-      <View className="flex-row items-center justify-between mb-2">
-        <TouchableOpacity
-          className="h-8 px-3 rounded-lg items-center justify-center flex-row"
-          style={{ backgroundColor: colors.bgInput }}
-          onPress={() => step(-1)}
-        >
-          <Ionicons name="chevron-back" size={14} color={colors.textSecondary} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          className="h-8 px-4 rounded-lg items-center justify-center"
-          style={{ backgroundColor: colors.primary + '15' }}
-          onPress={() => setCalendarDate(new Date())}
-        >
-          <Text className="text-xs font-medium" style={{ color: colors.primary }}>
-            {label}
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          className="h-8 px-3 rounded-lg items-center justify-center flex-row"
-          style={{ backgroundColor: colors.bgInput }}
-          onPress={() => step(1)}
-        >
-          <Ionicons name="chevron-forward" size={14} color={colors.textSecondary} />
-        </TouchableOpacity>
-      </View>
+    <View className="flex-row items-center gap-2 mb-3">
+      {navBtn("chevron-back", -1)}
+      {navBtn("chevron-forward", 1)}
+      <TouchableOpacity
+        className="h-9 px-3 rounded-lg items-center justify-center border"
+        style={{ borderColor: showingToday ? colors.border : colors.primary, backgroundColor: colors.bgCard }}
+        onPress={() => setCalendarDate(new Date())}
+        disabled={showingToday && mode === "day"}
+        accessibilityRole="button"
+      >
+        <Text className="text-xs font-semibold" style={{ color: showingToday ? colors.textMuted : colors.primary }}>{t("sch.today")}</Text>
+      </TouchableOpacity>
+      <Text className="flex-1 text-base font-semibold ml-1" style={{ color: colors.text }} numberOfLines={1}>
+        {label}
+      </Text>
     </View>
   );
 }

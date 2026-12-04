@@ -16,7 +16,7 @@ export default function AwaitingJobsSection() {
   const { user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
   const router = useRouter();
-  const { awaitingJobs, openAssignJob, requestCancelJob, openManualJob, openDetail } = useSchedule();
+  const { awaitingJobs, openAssignJob, requestCancelJob, openManualJob, openDetail, isPhone } = useSchedule();
 
   // Teklif tutari (para birimine gore) ve bekleme suresi
   const totalOf = (job: (typeof awaitingJobs)[number]) => {
@@ -78,9 +78,9 @@ export default function AwaitingJobsSection() {
             const days = job.createdAt ? Math.floor((Date.now() - new Date(job.createdAt).getTime()) / 86400000) : 0;
             return (
               <View key={job.id} className="rounded-xl border p-3" style={{ backgroundColor: colors.bg, borderColor: colors.border }}>
-                <View className="flex-row items-start">
+                <View className={isPhone ? "" : "flex-row items-start"}>
                   {/* Karta dokununca detay (notlar, teklif baglantisi, tum islemler) */}
-                  <TouchableOpacity className="flex-1 pr-2" onPress={() => openDetail(job)} accessibilityRole="button" activeOpacity={0.7}>
+                  <TouchableOpacity className={isPhone ? "" : "flex-1 pr-2"} onPress={() => openDetail(job)} accessibilityRole="button" activeOpacity={0.7}>
                     <View className="flex-row items-center flex-wrap gap-x-2">
                       <Text className="text-sm font-semibold" style={{ color: colors.text }} numberOfLines={1}>{job.customerName}</Text>
                       {job.quoteId ? (
@@ -105,26 +105,26 @@ export default function AwaitingJobsSection() {
                       ) : null}
                     </View>
                   </TouchableOpacity>
+                  {/* Islemler yazili: yalnizca ikon telefonda anlasilmiyordu. Telefonda kartin altinda. */}
                   {isAdmin && (
-                    <View className="flex-row items-center gap-2">
+                    <View className={`flex-row items-center gap-2 ${isPhone ? "mt-3 justify-end" : ""}`}>
                       <TouchableOpacity
-                        className="h-9 px-2.5 rounded-lg items-center justify-center"
+                        className="h-9 px-2.5 rounded-lg flex-row items-center justify-center"
                         style={{ backgroundColor: colors.danger + "14" }}
                         onPress={() => requestCancelJob(job)}
                         accessibilityRole="button"
-                        accessibilityLabel={t("sch.cancelJob")}
                       >
-                        <Ionicons name="close" size={16} color={colors.danger} />
+                        <Ionicons name="close" size={14} color={colors.danger} />
+                        <Text className="text-xs font-medium ml-1" style={{ color: colors.danger }}>{t("common.cancel")}</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
-                        className="h-9 px-2.5 rounded-lg items-center justify-center"
+                        className="h-9 px-2.5 rounded-lg flex-row items-center justify-center"
                         style={{ backgroundColor: colors.success + "1F" }}
                         onPress={() => openServiceForm(job.id)}
                         accessibilityRole="button"
-                        accessibilityLabel={t("sch.createServiceForm")}
-                        {...({ title: t("sch.createServiceForm") } as any)}
                       >
-                        <Ionicons name="construct-outline" size={16} color={colors.success} />
+                        <Ionicons name="construct-outline" size={14} color={colors.success} />
+                        <Text className="text-xs font-medium ml-1" style={{ color: colors.success }}>{t("sch.serviceFormShort")}</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
                         className="h-9 px-3 rounded-lg flex-row items-center justify-center"
