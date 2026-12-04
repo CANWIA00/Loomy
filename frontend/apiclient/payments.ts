@@ -10,6 +10,8 @@ export interface PaymentSource {
   team: string | null;
   quoteId: number | null;
   quoteTitle: string | null;
+  /** Teklif listesinde gorunen tarih */
+  quoteDate: string | null;
   /** Teklifin KDV dahil toplami (TL); dovizli teklifte kur yoksa null */
   quoteTotal: number | null;
 }
@@ -23,6 +25,8 @@ export interface PaymentRecord {
   amount: number;
   paid: boolean;
   invoiced: boolean;
+  /** Servis listesinde kaydin gorundugu sablon adi */
+  templateName?: string | null;
   source?: PaymentSource;
 }
 
