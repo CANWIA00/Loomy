@@ -575,7 +575,7 @@
   "sch.errorPersonnelRemove": "Personel çıkarılamadı.",
   "sch.errorCustomerRequired": "Müşteri seçimi zorunludur.",
   "sch.errorInvalidTime": "Geçerli bir saat girin (SS:DD, örn. 14:30).",
-  "sch.errorTimeRange": "Plan 08:00'de başlayıp en geç 23:00'te bitmelidir.",
+  "sch.errorTimeRange": "Plan aynı gün içinde bitmelidir (en geç 24:00).",
   "sch.errorConflict": "Çakışma",
   "sch.errorConflictMsg": "\"{name}\" planı bu ekip için {time} saatinde ({duration}) zaten var. Farklı bir saat veya ekip seçin.",
   "sch.errorSave": "İşlem başarısız.",
@@ -1249,7 +1249,6 @@
   "sch.errorInvalidDate": "Geçerli bir tarih girin (GG/AA/YYYY).",
   "sch.errorInvalidDuration": "Süre 0 ile 15 saat arasında olmalı (örn. 1,5).",
   "sch.errorTeamSelect": "Lütfen bir ekip seçin.",
-  "sch.errorNoTeams": "Plan yapmak için önce bir ekip oluşturun (Ekipler butonu).",
   "sch.noPlanDay": "Bu gün için plan yok",
   "sch.noPlan3Days": "Bu 3 günde plan yok",
   "sch.unassignTitle": "Plandan çıkarılsın mı?",
@@ -1288,5 +1287,6 @@
   "sch.overdueHint": "Tarihi geçti, servis formu girilmedi.",
   "sch.formShort": "Form",
   "sch.showAll": "Tümünü göster ({n})",
-  "sch.showLess": "Daha az göster"
+  "sch.showLess": "Daha az göster",
+  "sch.createTeam": "Ekip oluştur"
 }
