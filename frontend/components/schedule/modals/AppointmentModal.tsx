@@ -268,7 +268,7 @@ export default function AppointmentModal() {
           {appointmentSaving ? (
             <ActivityIndicator size="small" color="white" />
           ) : (
-            <Text className="font-medium" style={{ color: "white" }}>{editingAppointmentId && !assigningJob ? t("sch.update") : t("sch.assign")}</Text>
+            <Text className="font-medium" style={{ color: "white" }}>{assigningJob ? t("sch.assignJob") : editingAppointmentId ? t("sch.update") : t("sch.assign")}</Text>
           )}
         </TouchableOpacity>
       </View>
