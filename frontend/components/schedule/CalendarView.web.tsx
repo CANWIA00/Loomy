@@ -73,12 +73,34 @@ function useWidth<T extends HTMLElement>() {
   return { ref, width };
 }
 
+/** Ekip yokken (ya da filtredeki ekip silinmisse) bos takvim yerine ne yapilacagini soyler */
 function EmptyTeams() {
   const { colors } = useTheme();
   const { t } = useLanguage();
+  const { isAdmin, openTeamModal, teams, selectedTeamFilter, setSelectedTeamFilter } = useSchedule();
+  const filteredOut = teams.length > 0 && !!selectedTeamFilter;
   return (
-    <View className="rounded-2xl border p-6 items-center" style={{ backgroundColor: colors.bgCard2, borderColor: colors.borderAlt }}>
-      <Text className="text-sm text-center" style={{ color: colors.textMuted }}>{t("sch.errorNoTeams")}</Text>
+    <View className="rounded-2xl border border-dashed p-8 items-center" style={{ backgroundColor: colors.bgCard2, borderColor: colors.border }}>
+      <Text className="text-base font-semibold text-center" style={{ color: colors.text }}>
+        {filteredOut ? t("sch.teamFilterEmpty") : t("sch.noTeamsTitle")}
+      </Text>
+      <Text className="text-sm text-center mt-1.5" style={{ color: colors.textSecondary }}>
+        {filteredOut ? "" : isAdmin ? t("sch.noTeamsAdmin") : t("sch.noTeamsUser")}
+      </Text>
+      {filteredOut ? (
+        <Text className="text-sm font-semibold mt-4" style={{ color: colors.primary }} onPress={() => setSelectedTeamFilter("")} accessibilityRole="button">
+          {t("sch.clearTeamFilter")}
+        </Text>
+      ) : isAdmin ? (
+        <Text
+          className="text-sm font-semibold mt-4 px-4 py-2 rounded-lg overflow-hidden"
+          style={{ color: "white", backgroundColor: colors.primary }}
+          onPress={openTeamModal}
+          accessibilityRole="button"
+        >
+          + {t("sch.newTeam")}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -292,11 +314,12 @@ function DayBoard() {
   return (
     <View>
       <View className="rounded-2xl border overflow-hidden" style={{ backgroundColor: colors.bgCard2, borderColor: colors.borderAlt }}>
-        <div ref={ref} style={{ overflowX: "auto", fontFamily: FONT, color: colors.text, userSelect: drag ? "none" : undefined }}>
+        {/* Cok ekip olursa takvim sonsuza uzamasin: en fazla ~8 satir, kendi icinde kayar; saat basligi ve ekip adlari sabit */}
+        <div ref={ref} style={{ overflow: "auto", maxHeight: isPhone ? 440 : 560, fontFamily: FONT, color: colors.text, userSelect: drag ? "none" : undefined }}>
           <div style={{ width: LABEL_W + trackW, position: "relative" }}>
             {/* Saat basligi */}
-            <div style={{ display: "flex", height: HEAD_H, borderBottom: `1px solid ${colors.border}` }}>
-              <div style={{ ...sticky, width: LABEL_W, flexShrink: 0, borderRight: `1px solid ${colors.border}` }} />
+            <div style={{ display: "flex", height: HEAD_H, borderBottom: `1px solid ${colors.border}`, position: "sticky", top: 0, zIndex: 6, background: colors.bgCard2 }}>
+              <div style={{ ...sticky, zIndex: 7, width: LABEL_W, flexShrink: 0, borderRight: `1px solid ${colors.border}` }} />
               <div style={{ position: "relative", width: trackW }}>
                 {hours.map((h, i) => (
                   <div key={h} style={{ position: "absolute", left: i * hourW + 4, top: 7, fontSize: 11, color: colors.textSecondary }}>
@@ -481,10 +504,10 @@ function WeekBoard() {
   return (
     <View>
       <View className="rounded-2xl border overflow-hidden" style={{ backgroundColor: colors.bgCard2, borderColor: colors.borderAlt }}>
-        <div style={{ overflowX: "auto", fontFamily: FONT, color: colors.text }}>
+        <div style={{ overflow: "auto", maxHeight: isPhone ? 460 : 600, fontFamily: FONT, color: colors.text }}>
           <div style={{ display: "grid", gridTemplateColumns: cols, minWidth: "100%" }}>
             {/* Baslik: gunler */}
-            <div style={{ ...cellBase, position: "sticky", left: 0, zIndex: 2, background: colors.bgCard2 }} />
+            <div style={{ ...cellBase, position: "sticky", left: 0, top: 0, zIndex: 4, background: colors.bgCard2 }} />
             {days.map((day) => {
               const d = strToDate(day);
               const isToday = day === todayStr;
@@ -493,7 +516,7 @@ function WeekBoard() {
                   key={day}
                   onClick={() => openDay(d)}
                   title={t("sch.openDay")}
-                  style={{ ...cellBase, padding: "8px 6px", textAlign: "center", cursor: "pointer", fontSize: 12, fontWeight: 600, color: isToday ? colors.primary : colors.textSecondary, background: isToday ? `${colors.primary}10` : undefined }}
+                  style={{ ...cellBase, position: "sticky", top: 0, zIndex: 3, padding: "8px 6px", textAlign: "center", cursor: "pointer", fontSize: 12, fontWeight: 600, color: isToday ? colors.primary : colors.textSecondary, background: isToday ? `color-mix(in srgb, ${colors.primary} 10%, ${colors.bgCard2})` : colors.bgCard2 }}
                 >
                   {dayShort[d.getDay()]} {d.getDate()}
                 </div>

@@ -1249,7 +1249,7 @@
   "sch.errorInvalidDate": "Geçerli bir tarih girin (GG/AA/YYYY).",
   "sch.errorInvalidDuration": "Süre 0 ile 15 saat arasında olmalı (örn. 1,5).",
   "sch.errorTeamSelect": "Lütfen bir ekip seçin.",
-  "sch.errorNoTeams": "Plan yapmak için önce sayfanın altındaki Ekipler bölümünden bir ekip oluşturun.",
+  "sch.errorNoTeams": "Plan yapmak için önce bir ekip oluşturun (Ekipler butonu).",
   "sch.noPlanDay": "Bu gün için plan yok",
   "sch.noPlan3Days": "Bu 3 günde plan yok",
   "sch.unassignTitle": "Plandan çıkarılsın mı?",
@@ -1281,5 +1281,9 @@
   "sch.addHere": "Plan ekle",
   "sch.workload": "{n} iş · {h}",
   "sch.workloadEmpty": "Boş",
-  "sch.deletePlanLink": "Planı sil"
+  "sch.deletePlanLink": "Planı sil",
+  "sch.noTeamsTitle": "Henüz ekip yok",
+  "sch.noTeamsAdmin": "Planları ekiplere atamak için önce bir ekip oluşturun.",
+  "sch.noTeamsUser": "Yöneticiniz ekip oluşturduğunda planlar burada görünecek.",
+  "sch.teamFilterEmpty": "Seçili ekip bulunamadı"
 }
