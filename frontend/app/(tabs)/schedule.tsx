@@ -11,6 +11,7 @@ import CalendarToolbar from "../../components/schedule/CalendarToolbar";
 import CalendarNavigator from "../../components/schedule/CalendarNavigator";
 import CalendarView from "../../components/schedule/CalendarView";
 import PlanList from "../../components/schedule/PlanList";
+import PlanTable from "../../components/schedule/PlanTable";
 import AwaitingJobsSection from "../../components/schedule/AwaitingJobsSection";
 import ManualJobModal from "../../components/schedule/modals/ManualJobModal";
 import ConfirmModal from "../../components/schedule/ConfirmModal";
@@ -56,8 +57,9 @@ function ScheduleScreenInner() {
   const { width } = useWindowDimensions();
   // Genis ekranda planlanacak isler takvimin yaninda: isi surukleyip ekibin satirina birakmak icin
   const wide = width >= 1200;
-  // Telefonda varsayilan: bugunun isleri liste olarak; cizelge istege bagli
-  const [phoneView, setPhoneView] = useState<"list" | "board">("list");
+  // Liste | Cizelge: telefonda varsayilan liste, genis ekranda cizelge. Ust uste binen
+  // yakin saatli isler cizelgede zor okundugu icin her boyutta listeye gecilebilir.
+  const [view, setView] = useState<"list" | "board">(isPhone ? "list" : "board");
 
   if (loading) {
     return (
@@ -76,7 +78,32 @@ function ScheduleScreenInner() {
     ? `${formatIsoDate(pendingMove.job.tarih)} ${pendingMove.job.startTime}${pendingMove.duration ? ` (${dur(pendingMove.job.duration)})` : ""}${pendingMove.teamName ? ` · ${pendingMove.job.ekip}` : ""}`
     : "";
 
-  // Telefonda gunun isleri (liste) takvimden once: sahada en cok bakilan o
+  const viewToggle = (
+    <View className="flex-row rounded-lg p-0.5" style={{ backgroundColor: colors.bgInput }}>
+      {(["list", "board"] as const).map((v) => {
+        const active = view === v;
+        return (
+          <TouchableOpacity
+            key={v}
+            className="flex-row items-center px-4 h-8 rounded-md"
+            style={{ backgroundColor: active ? colors.bgCard : "transparent" }}
+            onPress={() => setView(v)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active }}
+          >
+            <Ionicons name={v === "list" ? "list-outline" : "grid-outline"} size={14} color={active ? colors.text : colors.textSecondary} />
+            <Text className="text-xs font-semibold ml-1.5" style={{ color: active ? colors.text : colors.textSecondary }}>
+              {v === "list" ? t("sch.viewList") : t("sch.viewBoard")}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+
+  // Masaustu/tablette liste: saat sirali tablo (tum ekipler); telefonda ekip ekip kartlar
+  const desktopContent = view === "list" ? <View className="mb-6"><PlanTable /></View> : null;
+
   const calendar = (
     <View className="mb-6">
       <CalendarView />
@@ -100,44 +127,31 @@ function ScheduleScreenInner() {
                 <View className="flex-1" style={{ minWidth: 0 }}>
                   <CalendarNavigator inline />
                 </View>
+                {viewToggle}
                 <CalendarToolbar inline />
               </View>
-              {calendar}
+              {desktopContent || calendar}
             </View>
           </View>
         ) : !isPhone ? (
           <>
             <AwaitingJobsSection />
             <CalendarToolbar />
-            <CalendarNavigator />
-            {calendar}
+            <View className="flex-row items-center gap-3 mb-3">
+              <View className="flex-1" style={{ minWidth: 0 }}>
+                <CalendarNavigator inline />
+              </View>
+              {viewToggle}
+            </View>
+            {desktopContent || calendar}
           </>
         ) : (
           <>
             <AwaitingJobsSection collapsible />
             <CalendarToolbar />
             <CalendarNavigator />
-            <View className="flex-row rounded-lg p-0.5 mb-3 self-start" style={{ backgroundColor: colors.bgInput }}>
-              {(["list", "board"] as const).map((v) => {
-                const active = phoneView === v;
-                return (
-                  <TouchableOpacity
-                    key={v}
-                    className="flex-row items-center px-4 h-8 rounded-md"
-                    style={{ backgroundColor: active ? colors.bgCard : "transparent" }}
-                    onPress={() => setPhoneView(v)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                  >
-                    <Ionicons name={v === "list" ? "list-outline" : "grid-outline"} size={14} color={active ? colors.text : colors.textSecondary} />
-                    <Text className="text-xs font-semibold ml-1.5" style={{ color: active ? colors.text : colors.textSecondary }}>
-                      {v === "list" ? t("sch.viewList") : t("sch.viewBoard")}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-            {phoneView === "list" ? <PlanList /> : calendar}
+            <View className="mb-3 self-start">{viewToggle}</View>
+            {view === "list" ? <PlanList /> : calendar}
           </>
         )}
 

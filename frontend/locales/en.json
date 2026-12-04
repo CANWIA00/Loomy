@@ -1288,5 +1288,7 @@
   "sch.formShort": "Form",
   "sch.showAll": "Show all ({n})",
   "sch.showLess": "Show less",
-  "sch.createTeam": "Create team"
+  "sch.createTeam": "Create team",
+  "sch.planned": "Scheduled",
+  "sch.sameTime": "Overlaps another job"
 }
