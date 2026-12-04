@@ -28,6 +28,8 @@ interface PaymentsContextValue {
   setSearchQuery: (v: string) => void;
   statusOptions: StatusOption[];
   filteredServices: PaymentRecord[];
+  /** Durum sekmeleri icin: durum disindaki tum suzgeclerle sayi ve tutarlar */
+  statusTotals: { all: { count: number; amount: number }; paid: { count: number; amount: number }; pending: { count: number; amount: number } };
   listPage: number;
   setListPage: (p: number) => void;
   listTotalPages: number;
@@ -137,13 +139,14 @@ export function PaymentsProvider({ children }: { children: ReactNode }) {
     { label: t("pay.sourceDirect"), value: "direct" },
   ];
 
-  const filteredServices = records
+  // Durum disindaki suzgecler (arama, donem, fatura, kaynak); durum sekmeleri sayilarini buradan alir
+  const preStatus = records
     .filter((s) => {
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
-        const matchCustomer = s.customer.toLowerCase().includes(q);
-        const matchService = s.serviceType.toLowerCase().includes(q);
-        if (!matchCustomer && !matchService) return false;
+        // Musteri, servis aciklamasi, sablon ve teklif basliginda arar
+        const hay = [s.customer, s.serviceType, s.templateName, s.source?.quoteTitle, s.source?.team].filter(Boolean).join(" ").toLocaleLowerCase("tr-TR");
+        if (!hay.includes(searchQuery.trim().toLocaleLowerCase("tr-TR"))) return false;
       }
       if (timeFilter !== "all") {
         const tarih = parseDate(s.tarih);
@@ -158,10 +161,6 @@ export function PaymentsProvider({ children }: { children: ReactNode }) {
         }
         if (timeFilter === "ay" && (tarih.getMonth() !== bugun.getMonth() || tarih.getFullYear() !== bugun.getFullYear())) return false;
       }
-      if (statusFilter !== "all") {
-        const durum = s.paid ? "odendi" : "bekliyor";
-        if (durum !== statusFilter) return false;
-      }
       if (invoiceFilter !== "all") {
         const fatura = s.invoiced ? "faturalandi" : "faturalanmadi";
         if (fatura !== invoiceFilter) return false;
@@ -170,6 +169,14 @@ export function PaymentsProvider({ children }: { children: ReactNode }) {
       return true;
     })
     .sort((a, b) => parseDate(b.tarih).getTime() - parseDate(a.tarih).getTime());
+
+  const filteredServices = statusFilter === "all" ? preStatus : preStatus.filter((s) => (s.paid ? "odendi" : "bekliyor") === statusFilter);
+  const sumOf = (list: PaymentRecord[]) => ({ count: list.length, amount: list.reduce((a, r) => a + (r.amount || 0), 0) });
+  const statusTotals = {
+    all: sumOf(preStatus),
+    paid: sumOf(preStatus.filter((r) => r.paid)),
+    pending: sumOf(preStatus.filter((r) => !r.paid)),
+  };
 
   const handleTogglePaid = async (record: PaymentRecord) => {
     try {
@@ -221,6 +228,7 @@ export function PaymentsProvider({ children }: { children: ReactNode }) {
     setSearchQuery,
     statusOptions,
     filteredServices,
+    statusTotals,
     listPage,
     setListPage,
     listTotalPages,

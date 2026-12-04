@@ -20,6 +20,7 @@ const PAYMENT_SELECT = {
   fee: true,
   paid: true,
   invoiced: true,
+  templateName: true,
   appointment: {
     select: {
       id: true,
@@ -74,6 +75,7 @@ type PaymentRow = {
   fee: string;
   paid: boolean;
   invoiced: boolean;
+  templateName?: string | null;
   appointment: {
     id: number;
     date: string;
@@ -94,6 +96,8 @@ function toPaymentDto(record: PaymentRow) {
     amount: parseFloat(record.fee) || 0,
     paid: record.paid,
     invoiced: record.invoiced,
+    // Servis listesinde kayit sablon adiyla gorunur; odemeyi orada bulmak icin
+    templateName: record.templateName || null,
     // quote: tekliften (plan uzerinden) | plan: teklifsiz plan / elle eklenen servis | direct: servis ekranindan dogrudan
     source: {
       kind: quote ? "quote" : job ? "plan" : "direct",
@@ -102,6 +106,7 @@ function toPaymentDto(record: PaymentRow) {
       team: job?.teamName || null,
       quoteId: quote?.id ?? null,
       quoteTitle: quote?.title || null,
+      quoteDate: quote?.documentDate || null,
       quoteTotal: quote ? quoteTotalTry(quote.lines, quote.tryRates) : null,
     },
   };
