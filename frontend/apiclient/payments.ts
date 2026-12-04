@@ -1,6 +1,19 @@
 import type { CustomerListFilter } from "./services";
 import apiClient from "./client";
 
+/** Odemenin kaynagi: servis formu -> (varsa) plan -> (varsa) teklif */
+export interface PaymentSource {
+  /** quote: tekliften · plan: teklifsiz plan / elle eklenen servis · direct: servis ekranindan dogrudan */
+  kind: "quote" | "plan" | "direct";
+  jobId: number | null;
+  jobDate: string | null;
+  team: string | null;
+  quoteId: number | null;
+  quoteTitle: string | null;
+  /** Teklifin KDV dahil toplami (TL); dovizli teklifte kur yoksa null */
+  quoteTotal: number | null;
+}
+
 export interface PaymentRecord {
   id: number;
   customer: string;
@@ -10,6 +23,7 @@ export interface PaymentRecord {
   amount: number;
   paid: boolean;
   invoiced: boolean;
+  source?: PaymentSource;
 }
 
 export interface PaymentSummary {

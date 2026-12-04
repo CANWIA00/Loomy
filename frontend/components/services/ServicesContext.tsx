@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Dimensions, Platform, type ScrollView, type View } from "react-native";
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import { generateServicePDFHtml } from "../ServicePDF";
@@ -785,7 +785,8 @@ ucret: form.fee || "0.00",
     return JSON.stringify(form) !== JSON.stringify(base);
   };
 
-  const searchParams = useLocalSearchParams<{ edit?: string; fromJob?: string; fromQuote?: string }>();
+  const searchParams = useLocalSearchParams<{ edit?: string; view?: string; fromJob?: string; fromQuote?: string }>();
+  const router = useRouter();
 
   /**
    * Formu planli is ya da tekliften doldurur: musteri bilgileri ve teklif kalemleri.
@@ -903,6 +904,30 @@ ucret: form.fee || "0.00",
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fromQuoteParam, templatesLoaded]);
+
+  // Odeme listesinden "Servis #34": kayit onizlemesi (duzenleme modu degil). Liste sayfali oldugundan
+  // kayit yuklu degilse tek kayit olarak cekilir.
+  const viewParamId = typeof searchParams.view === "string" ? searchParams.view : "";
+  const handledViewIdRef = useRef("");
+  useEffect(() => {
+    if (!viewParamId) {
+      handledViewIdRef.current = "";
+      return;
+    }
+    if (handledViewIdRef.current === viewParamId) return;
+    handledViewIdRef.current = viewParamId;
+    (async () => {
+      try {
+        const rec = records.find((r) => String(r.id) === viewParamId) || (await serviceApi.getById(Number(viewParamId))).data;
+        await handleViewService(rec);
+      } catch {
+        setResultAlert({ visible: true, type: "error", title: t("svc.error"), message: t("svc.errorLoadOne") });
+      } finally {
+        router.setParams({ view: undefined } as any);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewParamId]);
 
   const editParamId = typeof searchParams.edit === "string" ? searchParams.edit : "";
   useEffect(() => {

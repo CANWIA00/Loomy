@@ -455,14 +455,20 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
   const viewParamId = typeof searchParams.view === "string" ? searchParams.view : "";
   const handledViewIdRef = useRef("");
   useEffect(() => {
-    if (!viewParamId || handledViewIdRef.current === viewParamId) return;
+    // Parametre temizlenince ayni teklife (orn. odeme listesinden) tekrar gidilebilsin
+    if (!viewParamId) {
+      handledViewIdRef.current = "";
+      return;
+    }
+    if (handledViewIdRef.current === viewParamId) return;
     handledViewIdRef.current = viewParamId;
     // Liste sayfalanmis olabilir: kayit listede yoksa tek teklif olarak cekilir.
+    const clear = () => router.setParams({ view: undefined } as any);
     const rec = records.find((r) => String(r.id) === viewParamId);
-    if (rec) { handleView(rec); return; }
+    if (rec) { handleView(rec); clear(); return; }
     quoteApi.getById(Number(viewParamId)).then((res) => handleView(res.data)).catch(() => {
       setResultAlert({ visible: true, type: "error", title: t("qot.error"), message: t("qot.errorLoadOne") });
-    });
+    }).finally(clear);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewParamId, records.length]);
   const editParamId = typeof searchParams.edit === "string" ? searchParams.edit : "";

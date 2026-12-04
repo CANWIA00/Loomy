@@ -1,4 +1,5 @@
 import {
+  getServiceRecord,
   getServiceRecords,
   createServiceRecord,
   updateServiceRecord,
@@ -415,6 +416,23 @@ describe("service controller", () => {
 
       expect(prisma.serviceRecord.delete).toHaveBeenCalledWith({ where: { id: 1 } });
       expect(res.json).toHaveBeenCalledWith({ message: "Servis kaydı silindi." });
+    });
+  });
+
+  describe("getServiceRecord", () => {
+    it("sirketin kaydini dondurur", async () => {
+      (prisma.serviceRecord.findFirst as jest.Mock).mockResolvedValue({ id: 7, companyId: "c1" });
+      const res = mockRes();
+      await getServiceRecord(mockReq({ params: { id: "7" } as any }), res);
+      expect(prisma.serviceRecord.findFirst).toHaveBeenCalledWith({ where: { id: 7, companyId: "c1" } });
+      expect(res.json).toHaveBeenCalledWith({ id: 7, companyId: "c1" });
+    });
+
+    it("baska sirketin ya da olmayan kayit icin 404", async () => {
+      (prisma.serviceRecord.findFirst as jest.Mock).mockResolvedValue(null);
+      const res = mockRes();
+      await getServiceRecord(mockReq({ params: { id: "99" } as any }), res);
+      expect(res.status).toHaveBeenCalledWith(404);
     });
   });
 });

@@ -10,6 +10,7 @@ import {
 import { parsePagination } from "../utils/pagination";
 import { customerWhere } from "../utils/customerFilter";
 
+// Odemenin kaynagi: servis formu -> (varsa) plan -> (varsa) teklif zinciri.
 const PAYMENT_SELECT = {
   id: true,
   customerName: true,
@@ -19,9 +20,52 @@ const PAYMENT_SELECT = {
   fee: true,
   paid: true,
   invoiced: true,
+  appointment: {
+    select: {
+      id: true,
+      date: true,
+      teamName: true,
+      quote: { select: { id: true, title: true, documentDate: true, lines: true, tryRates: true } },
+    },
+  },
 } as const;
 
-function toPaymentDto(record: {
+const QUOTE_KDV_RATE = 0.2;
+
+/**
+ * Teklifin KDV dahil genel toplami (TL). Servis tutari da KDV dahil oldugu icin karsilastirma
+ * bunun uzerinden yapilir. Dovizli satirlar teklifin kaydettigi kurla cevrilir; kur yoksa null.
+ */
+function quoteTotalTry(linesJson: string, tryRatesJson: string | null): number | null {
+  let lines: { name?: string; details?: string; quantity?: unknown; unitPrice?: unknown; currency?: string }[] = [];
+  try {
+    lines = JSON.parse(linesJson || "[]");
+  } catch {
+    return null;
+  }
+  let rates: Record<string, number> = {};
+  try {
+    const parsed = tryRatesJson ? JSON.parse(tryRatesJson) : null;
+    rates = (parsed && (parsed.rates || parsed)) || {};
+  } catch {
+    rates = {};
+  }
+  let sub = 0;
+  for (const l of lines) {
+    if (!l || (!l.name && !l.details)) continue;
+    const amount = (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0);
+    const cur = (l.currency || "TRY").toUpperCase();
+    if (cur === "TRY") sub += amount;
+    else {
+      const rate = Number(rates[cur]);
+      if (!rate) return null;
+      sub += amount * rate;
+    }
+  }
+  return Math.round(sub * (1 + QUOTE_KDV_RATE) * 100) / 100;
+}
+
+type PaymentRow = {
   id: number;
   customerName: string;
   customerId: string | null;
@@ -30,7 +74,17 @@ function toPaymentDto(record: {
   fee: string;
   paid: boolean;
   invoiced: boolean;
-}) {
+  appointment: {
+    id: number;
+    date: string;
+    teamName: string;
+    quote: { id: number; title: string | null; documentDate: string; lines: string; tryRates: string | null } | null;
+  } | null;
+};
+
+function toPaymentDto(record: PaymentRow) {
+  const job = record.appointment;
+  const quote = job?.quote || null;
   return {
     id: record.id,
     customer: record.customerName,
@@ -40,6 +94,16 @@ function toPaymentDto(record: {
     amount: parseFloat(record.fee) || 0,
     paid: record.paid,
     invoiced: record.invoiced,
+    // quote: tekliften (plan uzerinden) | plan: teklifsiz plan / elle eklenen servis | direct: servis ekranindan dogrudan
+    source: {
+      kind: quote ? "quote" : job ? "plan" : "direct",
+      jobId: job?.id ?? null,
+      jobDate: job?.date || null,
+      team: job?.teamName || null,
+      quoteId: quote?.id ?? null,
+      quoteTitle: quote?.title || null,
+      quoteTotal: quote ? quoteTotalTry(quote.lines, quote.tryRates) : null,
+    },
   };
 }
 

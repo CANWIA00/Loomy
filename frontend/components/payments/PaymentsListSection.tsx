@@ -1,9 +1,12 @@
-import { View, Text, TextInput, TouchableOpacity, ScrollView } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, ScrollView, useWindowDimensions } from "react-native";
+import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import type { PaymentRecord } from "../../apiclient/payments";
+import { formatIsoDate } from "../../utils/date";
 import { useTheme } from "../../contexts/ThemeContext";
 import { useLanguage } from "../../contexts/LanguageContext";
 import { usePayments } from "./PaymentsContext";
-import { TIME_FILTERS, type TimeFilter, type InvoiceFilter } from "./types";
+import { TIME_FILTERS, type TimeFilter, type InvoiceFilter, type SourceFilter } from "./types";
 import StatusDropdownModal from "./modals/StatusDropdownModal";
 import OptionDropdownModal from "./modals/OptionDropdownModal";
 
@@ -29,6 +32,11 @@ export default function PaymentsListSection() {
     invoiceDropdownOpen,
     setInvoiceDropdownOpen,
     invoiceOptions,
+    sourceFilter,
+    setSourceFilter,
+    sourceDropdownOpen,
+    setSourceDropdownOpen,
+    sourceOptions,
     filteredServices,
     listPage,
     setListPage,
@@ -41,6 +49,56 @@ export default function PaymentsListSection() {
     setToggleAlert,
     setInvoiceAlert,
   } = usePayments();
+
+  const router = useRouter();
+  // Telefonda satir alt alta: musteri + tutar, kaynak, butonlar (yan yana sikisinca ad ve tarih kiriliyordu)
+  const { width } = useWindowDimensions();
+  const isPhone = width < 768;
+  const openQuote = (id: number) => router.push({ pathname: "/quotes", params: { view: String(id) } });
+  const openService = (id: number) => router.push({ pathname: "/services", params: { view: String(id) } });
+
+  // Kaynak zinciri: [Teklif #12 ›] [Plan · Ekip · tarih] [Servis #34 ›]; teklif ve servis tiklaninca acilir
+  const chip = (icon: any, label: string, onPress?: () => void, key?: string) => (
+    <TouchableOpacity
+      key={key || label}
+      className="flex-row items-center h-6 px-2 rounded-md"
+      style={{ backgroundColor: onPress ? colors.primary + "14" : colors.bgInput }}
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole={onPress ? "link" : undefined}
+    >
+      <Ionicons name={icon} size={11} color={onPress ? colors.primary : colors.textSecondary} />
+      <Text className="text-[11px] font-medium ml-1" style={{ color: onPress ? colors.primary : colors.textSecondary }} numberOfLines={1}>{label}</Text>
+      {onPress ? <Ionicons name="chevron-forward" size={10} color={colors.primary} style={{ marginLeft: 2 }} /> : null}
+    </TouchableOpacity>
+  );
+  const sourceLine = (s: PaymentRecord) => {
+    const src = s.source;
+    const parts = [];
+    if (!src || src.kind === "direct") {
+      parts.push(chip("construct-outline", t("pay.srcDirect", { id: String(s.id) }), () => openService(s.id), "svc"));
+    } else {
+      if (src.kind === "quote" && src.quoteId) {
+        parts.push(chip("document-text-outline", t("pay.srcQuote", { id: String(src.quoteId) }), () => openQuote(src.quoteId!), "q"));
+      }
+      const planBits = [t("pay.srcPlan"), src.team, src.jobDate ? formatIsoDate(src.jobDate) : null].filter(Boolean).join(" · ");
+      parts.push(chip("calendar-outline", planBits, undefined, "p"));
+      parts.push(chip("construct-outline", t("pay.srcService", { id: String(s.id) }), () => openService(s.id), "svc"));
+    }
+    return <View className="flex-row flex-wrap items-center gap-1 mt-1.5">{parts}</View>;
+  };
+  // Tekliften gelen odemede servis tutari teklif toplamindan farkliysa (ek is, indirim) not dusulur
+  const quoteNote = (s: PaymentRecord) => {
+    const qt = s.source?.quoteTotal;
+    if (s.source?.kind !== "quote" || qt == null || Math.abs(s.amount - qt) < 1) return null;
+    const diff = s.amount - qt;
+    return (
+      <Text className="text-[10px] mt-0.5 text-right" style={{ color: colors.textSecondary }} numberOfLines={1}>
+        {t("pay.quoteTotal", { amount: formatAmount(qt) })}
+        <Text style={{ color: diff > 0 ? colors.warning : colors.danger }}>{`  ${t("pay.quoteDiff", { diff: `${diff > 0 ? "+" : "−"}${formatAmount(Math.abs(diff))}` })}`}</Text>
+      </Text>
+    );
+  };
 
   const timeFilterLabel = (f: TimeFilter) =>
     f === "all" ? t("pay.all") : f === "gun" ? t("pay.today") : f === "hafta" ? t("pay.thisWeek") : t("pay.thisMonth");
@@ -111,11 +169,24 @@ export default function PaymentsListSection() {
         </View>
 
         <TouchableOpacity
+          style={{ backgroundColor: sourceFilter !== "all" ? colors.primary + "15" : colors.bgCard, borderColor: sourceFilter !== "all" ? colors.primary : colors.border, borderWidth: 1 }}
+          className="flex-row items-center h-8 px-3 rounded-lg"
+          onPress={() => setSourceDropdownOpen(true)}
+        >
+          <Ionicons name="git-branch-outline" size={13} color={colors.textMuted} />
+          <Text style={{ color: colors.text }} className="text-xs ml-1.5 mr-2">
+            {sourceOptions.find((s) => s.value === sourceFilter)?.label}
+          </Text>
+          <Ionicons name="chevron-down" size={14} color={colors.textMuted} />
+        </TouchableOpacity>
+
+        <TouchableOpacity
           style={{ backgroundColor: colors.bgCard, borderColor: colors.border }}
           className="h-8 w-8 rounded-lg items-center justify-center"
           onPress={() => {
             setTimeFilter("all");
             setStatusFilter("all");
+            setSourceFilter("all");
             setInvoiceFilter("all");
             setSearchQuery("");
             fetchData();
@@ -128,9 +199,9 @@ export default function PaymentsListSection() {
       <ScrollView
         style={{ maxHeight: 500 }}
         indicatorStyle={colors.indicatorBg as any}
-        stickyHeaderIndices={filteredServices.length > 0 ? [0] : []}
+        stickyHeaderIndices={filteredServices.length > 0 && !isPhone ? [0] : []}
       >
-        {filteredServices.length > 0 && (
+        {filteredServices.length > 0 && !isPhone && (
           <View
             style={{ backgroundColor: colors.bgCard2 }}
             className="flex-row items-center px-1 pb-1.5"
@@ -171,19 +242,8 @@ export default function PaymentsListSection() {
             <Text style={{ color: colors.textMuted }} className="text-sm mt-3">{t("pay.noRecords")}</Text>
           </View>
         ) : (
-          pagedServices.map((s) => (
-            <View
-              key={s.id}
-              style={{ borderColor: colors.border }}
-              className="flex-row items-center justify-between px-1 py-2.5 border-b"
-            >
-              <View className="flex-1">
-                <Text style={{ color: colors.text }} className="text-sm font-medium">{s.customer}</Text>
-                <Text style={{ color: colors.textMuted }} className="text-xs mt-0.5">{s.serviceType || t("pay.serviceReport")} · {s.tarih}</Text>
-              </View>
-
-              <Text style={{ color: colors.text }} className="text-sm font-semibold mr-3">{formatAmount(s.amount)}</Text>
-
+          pagedServices.map((s) => {
+            const buttons = (
               <View className="flex-row items-center">
                 <TouchableOpacity
                   className="items-center justify-center rounded-lg mr-1.5"
@@ -206,8 +266,46 @@ export default function PaymentsListSection() {
                   </Text>
                 </TouchableOpacity>
               </View>
-            </View>
-          ))
+            );
+            const info = (
+              <>
+                <Text style={{ color: colors.text }} className="text-sm font-medium">{s.customer}</Text>
+                <Text style={{ color: colors.textSecondary }} className="text-xs mt-0.5">{s.serviceType || t("pay.serviceReport")} · {s.tarih}</Text>
+              </>
+            );
+            const amount = (
+              <View className="items-end">
+                <Text style={{ color: colors.text }} className="text-sm font-semibold">{formatAmount(s.amount)}</Text>
+                {quoteNote(s)}
+              </View>
+            );
+            if (isPhone) {
+              return (
+                <View key={s.id} style={{ borderColor: colors.border }} className="px-1 py-3 border-b">
+                  <View className="flex-row items-start">
+                    <View className="flex-1 pr-3">{info}</View>
+                    {amount}
+                  </View>
+                  {sourceLine(s)}
+                  <View className="flex-row justify-end mt-2.5">{buttons}</View>
+                </View>
+              );
+            }
+            return (
+              <View
+                key={s.id}
+                style={{ borderColor: colors.border }}
+                className="flex-row items-center justify-between px-1 py-2.5 border-b"
+              >
+                <View className="flex-1 pr-2">
+                  {info}
+                  {sourceLine(s)}
+                </View>
+                <View className="mr-3">{amount}</View>
+                {buttons}
+              </View>
+            );
+          })
         )}
       </ScrollView>
 
@@ -246,6 +344,15 @@ export default function PaymentsListSection() {
       )}
 
       <StatusDropdownModal />
+
+      <OptionDropdownModal
+        visible={sourceDropdownOpen}
+        title={t("pay.selectSource")}
+        options={sourceOptions}
+        value={sourceFilter}
+        onSelect={(v) => setSourceFilter(v as SourceFilter)}
+        onClose={() => setSourceDropdownOpen(false)}
+      />
 
       <OptionDropdownModal
         visible={invoiceDropdownOpen}

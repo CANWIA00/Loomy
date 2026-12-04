@@ -35,6 +35,18 @@ export async function getServiceRecords(
   });
 }
 
+/** Tek servis kaydi (odeme listesinden servise gitmek icin; liste sayfali oldugundan eski kayit orada olmayabilir) */
+export async function getServiceRecord(req: AuthRequest, res: Response): Promise<void> {
+  const id = parseInt(String(req.params.id));
+  const companyId = req.user!.companyId!;
+  const record = await prisma.serviceRecord.findFirst({ where: { id, companyId } });
+  if (!record) {
+    res.status(404).json({ message: "Servis kaydı bulunamadı." });
+    return;
+  }
+  res.json(record);
+}
+
 export async function createServiceRecord(
   req: AuthRequest,
   res: Response
