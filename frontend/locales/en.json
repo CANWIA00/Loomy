@@ -1249,7 +1249,7 @@
   "sch.errorInvalidDate": "Enter a valid date (DD/MM/YYYY).",
   "sch.errorInvalidDuration": "Duration must be between 0 and 15 hours (e.g. 1.5).",
   "sch.errorTeamSelect": "Please select a team.",
-  "sch.errorNoTeams": "To schedule work, first create a team in the Teams section at the bottom of the page.",
+  "sch.errorNoTeams": "To schedule work, first create a team (Teams button).",
   "sch.noPlanDay": "No plans for this day",
   "sch.noPlan3Days": "No plans in these 3 days",
   "sch.unassignTitle": "Remove from schedule?",
@@ -1281,5 +1281,9 @@
   "sch.addHere": "Add plan",
   "sch.workload": "{n} jobs · {h}",
   "sch.workloadEmpty": "Free",
-  "sch.deletePlanLink": "Delete plan"
+  "sch.deletePlanLink": "Delete plan",
+  "sch.noTeamsTitle": "No teams yet",
+  "sch.noTeamsAdmin": "Create a team first to assign plans to it.",
+  "sch.noTeamsUser": "Plans will appear here once your admin creates a team.",
+  "sch.teamFilterEmpty": "Selected team not found"
 }

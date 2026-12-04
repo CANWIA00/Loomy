@@ -13,7 +13,7 @@ import { useSchedule } from "./ScheduleContext";
 export default function PlanList() {
   const { colors } = useTheme();
   const { t } = useLanguage();
-  const { filteredAppointments, teams, visibleRange, calendarMode, todayStr, openDetail, isAdmin, openNewAppointment, calendarDate } = useSchedule();
+  const { filteredAppointments, teams, visibleRange, calendarMode, todayStr, openDetail, isAdmin, openNewAppointment, calendarDate, openTeamModal } = useSchedule();
 
   const items = filteredAppointments
     .filter((a) => a.tarih >= visibleRange.from && a.tarih <= visibleRange.to)
@@ -44,6 +44,23 @@ export default function PlanList() {
 
   const emptyText =
     calendarMode === "day" ? t("sch.noPlanDay") : calendarMode === "3days" ? t("sch.noPlan3Days") : calendarMode === "week" ? t("sch.noPlanWeek") : t("sch.noPlanMonth");
+
+  // Hic ekip yoksa (gun gorunumunde gruplar ekiplerden olusur) bos ekran yerine ne yapilacagini soyle
+  if (byTeam && groups.length === 0) {
+    return (
+      <View className="rounded-2xl border border-dashed py-10 px-6 items-center mb-4" style={{ backgroundColor: colors.bgCard2, borderColor: colors.border }}>
+        <Ionicons name="people-outline" size={36} color={colors.textMuted} />
+        <Text className="text-base font-semibold mt-2" style={{ color: colors.text }}>{t("sch.noTeamsTitle")}</Text>
+        <Text className="text-sm text-center mt-1" style={{ color: colors.textSecondary }}>{isAdmin ? t("sch.noTeamsAdmin") : t("sch.noTeamsUser")}</Text>
+        {isAdmin ? (
+          <TouchableOpacity className="mt-4 h-10 px-4 rounded-lg flex-row items-center" style={{ backgroundColor: colors.primary }} onPress={openTeamModal} accessibilityRole="button">
+            <Ionicons name="add" size={16} color="white" />
+            <Text className="text-sm font-semibold ml-1" style={{ color: "white" }}>{t("sch.newTeam")}</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
+    );
+  }
 
   if (!byTeam && items.length === 0) {
     return (
