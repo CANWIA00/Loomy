@@ -1302,5 +1302,6 @@
   "pay.srcDirect": "Doğrudan servis #{id}",
   "pay.quoteTotal": "Teklif: {amount}",
   "pay.quoteDiff": "fark {diff}",
-  "svc.errorLoadOne": "Servis kaydı yüklenemedi."
+  "svc.errorLoadOne": "Servis kaydı yüklenemedi.",
+  "pay.errorPdf": "PDF oluşturulamadı."
 }

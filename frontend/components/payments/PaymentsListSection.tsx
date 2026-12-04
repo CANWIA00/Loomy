@@ -1,8 +1,9 @@
 import { View, Text, TextInput, TouchableOpacity, ScrollView, useWindowDimensions } from "react-native";
-import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import type { PaymentRecord } from "../../apiclient/payments";
 import { formatIsoDate } from "../../utils/date";
+import PdfPreviewDialog from "../PdfPreviewDialog";
+import { useDocPreview } from "./useDocPreview";
 import { useTheme } from "../../contexts/ThemeContext";
 import { useLanguage } from "../../contexts/LanguageContext";
 import { usePayments } from "./PaymentsContext";
@@ -50,25 +51,26 @@ export default function PaymentsListSection() {
     setInvoiceAlert,
   } = usePayments();
 
-  const router = useRouter();
+  // Servis formu / teklif onizlemesi bu sayfanin ustunde acilir (servis/teklif ekranina gitmeden)
+  const doc = useDocPreview();
   // Telefonda satir alt alta: musteri + tutar, kaynak, butonlar (yan yana sikisinca ad ve tarih kiriliyordu)
   const { width } = useWindowDimensions();
   const isPhone = width < 768;
-  const openQuote = (id: number) => router.push({ pathname: "/quotes", params: { view: String(id) } });
-  const openService = (id: number) => router.push({ pathname: "/services", params: { view: String(id) } });
+  const openQuote = (id: number) => doc.openQuote(id);
+  const openService = (id: number) => doc.openService(id);
 
   // Kaynak zinciri: [Teklif #12 ›] [Plan · Ekip · tarih] [Servis #34 ›]; teklif ve servis tiklaninca acilir
   const chip = (icon: any, label: string, onPress?: () => void, key?: string) => (
     <TouchableOpacity
       key={key || label}
-      className="flex-row items-center h-6 px-2 rounded-md"
+      className="flex-row items-center h-6 px-2 rounded-md max-w-[260px]"
       style={{ backgroundColor: onPress ? colors.primary + "14" : colors.bgInput }}
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? "link" : undefined}
     >
       <Ionicons name={icon} size={11} color={onPress ? colors.primary : colors.textSecondary} />
-      <Text className="text-[11px] font-medium ml-1" style={{ color: onPress ? colors.primary : colors.textSecondary }} numberOfLines={1}>{label}</Text>
+      <Text className="text-[11px] font-medium ml-1 flex-shrink" style={{ color: onPress ? colors.primary : colors.textSecondary }} numberOfLines={1}>{label}</Text>
       {onPress ? <Ionicons name="chevron-forward" size={10} color={colors.primary} style={{ marginLeft: 2 }} /> : null}
     </TouchableOpacity>
   );
@@ -79,7 +81,8 @@ export default function PaymentsListSection() {
       parts.push(chip("construct-outline", t("pay.srcDirect", { id: String(s.id) }), () => openService(s.id), "svc"));
     } else {
       if (src.kind === "quote" && src.quoteId) {
-        parts.push(chip("document-text-outline", t("pay.srcQuote", { id: String(src.quoteId) }), () => openQuote(src.quoteId!), "q"));
+        // Teklif basligi numaradan daha ayirt edici; basliksiz eski tekliflerde numara
+        parts.push(chip("document-text-outline", src.quoteTitle?.trim() || t("pay.srcQuote", { id: String(src.quoteId) }), () => openQuote(src.quoteId!), "q"));
       }
       const planBits = [t("pay.srcPlan"), src.team, src.jobDate ? formatIsoDate(src.jobDate) : null].filter(Boolean).join(" · ");
       parts.push(chip("calendar-outline", planBits, undefined, "p"));
@@ -344,6 +347,19 @@ export default function PaymentsListSection() {
       )}
 
       <StatusDropdownModal />
+
+      <PdfPreviewDialog
+        visible={doc.preview.visible}
+        title={doc.preview.title}
+        html={doc.preview.html}
+        zoom={doc.zoom}
+        onZoomChange={doc.setZoom}
+        onClose={doc.close}
+        onDownload={doc.download}
+        downloadLabel={doc.preview.downloadLabel}
+        loading={doc.preview.loading}
+        error={doc.preview.error}
+      />
 
       <OptionDropdownModal
         visible={sourceDropdownOpen}

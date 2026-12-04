@@ -7,6 +7,7 @@ import { generateServicePDFHtml } from "../ServicePDF";
 import { shareWebPdf, downloadWebPdf } from "../../utils/webPdf";
 import { embedImage } from "../../utils/pdfAssets";
 import { getTryRates } from "../../utils/currencyRates";
+import { servicePdfData, resolveServicePdfData } from "../../utils/documentPdf";
 import { parseNumericInput } from "../../components/stock/format";
 import { profileApi } from "../../apiclient/profile";
 import { serviceApi, ServiceRecord } from "../../apiclient/services";
@@ -1028,64 +1029,15 @@ ucret: form.fee || "0.00",
     return true;
   });
 
-  const buildPdfData = (record: ServiceRecord): PdfData => ({
-    customerName: record.customer,
-    documentDate: record.tarih,
-    serviceAddress: record.adres,
-    phone: record.telefon,
-    services: record.hizmetler || [],
-    technical: record.teknik || [],
-    fee: record.ucret,
-    feeCurrency: record.ucretCurrency || "TRY",
-    labor: record.labor,
-    laborCurrency: record.laborCurrency || "TRY",
-    kdvRate: record.kdvRate || "20",
-    technician: record.teknisyen,
-    technicianPhone: record.teknisyenTelefon || "",
-    startTime: record.baslangic,
-    endTime: record.bitis,
-    details: record.detaylar,
-    internalIp: record.dahiliIp,
-    externalIp: record.hariciIp,
-    customChips: record.customChips || {},
-    customValues: record.customValues || {},
-    usedProducts: (record.usedProducts || []).map((p) => ({
-      name: p.name,
-      quantity: p.quantity != null ? String(p.quantity) : "",
-      unit: p.unit,
-      unitPrice: p.unitPrice != null ? String(p.unitPrice) : "",
-      currency: p.currency,
-      stockItemId: p.stockItemId,
-      inStock: p.inStock,
-      deducted: p.deducted,
-      transactionId: p.transactionId,
-    })),
-    productsMode: record.productsMode ?? ((record.usedProducts || []).length > 0),
-    signature: record.signature || null,
-    technicianSignature: record.technicianSignature || technicianSignatureRef.current || null,
-    companyLogo: companyLogoRef.current,
-    companyStamp: companyStampRef.current,
-    companyName: companyInfoRef.current.name,
-    companyAddress: companyInfoRef.current.address,
-    companyPhone: companyInfoRef.current.phone,
-    companyGsm: companyInfoRef.current.gsm,
-    companyEmail: companyInfoRef.current.email,
-    companyFax: companyInfoRef.current.fax,
-    companyWebsite: companyInfoRef.current.website,
-    companyTaxNumber: companyInfoRef.current.taxNumber,
-    templateName: record.templateName || null,
-    templateConfig: record.templateConfig || null,
+  // Belge verisi ortak fonksiyonlarla uretilir (finans onizlemesi de ayni belgeyi kullanir)
+  const pdfCompany = () => ({
+    info: companyInfoRef.current,
+    logo: companyLogoRef.current,
+    stamp: companyStampRef.current,
+    technicianSignature: technicianSignatureRef.current,
   });
-
-  const resolvePdfData = async (record: ServiceRecord): Promise<PdfData> => {
-    const base = buildPdfData(record);
-    const [companyLogo, companyStamp, ratesResult] = await Promise.all([
-      embedImage(base.companyLogo),
-      embedImage(base.companyStamp),
-      getTryRates(false),
-    ]);
-    return { ...base, companyLogo, companyStamp, tryRates: ratesResult.data };
-  };
+  const buildPdfData = (record: ServiceRecord): PdfData => servicePdfData(record, pdfCompany());
+  const resolvePdfData = (record: ServiceRecord): Promise<PdfData> => resolveServicePdfData(record, pdfCompany());
 
   const openServicePDF = async (record: ServiceRecord) => {
     const pdfData = await resolvePdfData(record);
