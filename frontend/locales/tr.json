@@ -1288,5 +1288,7 @@
   "sch.formShort": "Form",
   "sch.showAll": "Tümünü göster ({n})",
   "sch.showLess": "Daha az göster",
-  "sch.createTeam": "Ekip oluştur"
+  "sch.createTeam": "Ekip oluştur",
+  "sch.planned": "Planlandı",
+  "sch.sameTime": "Aynı saatte başka iş var"
 }
