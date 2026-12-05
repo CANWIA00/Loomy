@@ -20,6 +20,8 @@ const PAYMENT_SELECT = {
   fee: true,
   paid: true,
   invoiced: true,
+  invoiceNo: true,
+  invoiceDate: true,
   templateName: true,
   docNo: true,
   appointment: {
@@ -76,6 +78,8 @@ type PaymentRow = {
   fee: string;
   paid: boolean;
   invoiced: boolean;
+  invoiceNo?: string | null;
+  invoiceDate?: string | null;
   templateName?: string | null;
   docNo?: number;
   appointment: {
@@ -98,6 +102,9 @@ function toPaymentDto(record: PaymentRow) {
     amount: parseFloat(record.fee) || 0,
     paid: record.paid,
     invoiced: record.invoiced,
+    // Kesilen satis faturasi
+    invoiceNo: record.invoiceNo ?? null,
+    invoiceDate: record.invoiceDate ?? null,
     // Servis listesinde kayit sablon adiyla gorunur; odemeyi orada bulmak icin
     templateName: record.templateName || null,
     // Firma ici servis numarasi (S-12)
@@ -197,7 +204,7 @@ export async function updatePaymentStatus(
 ): Promise<void> {
   const id = parseInt(String(req.params.id));
   const companyId = req.user!.companyId!;
-  const { paid, invoiced } = req.body;
+  const { paid, invoiced, invoiceNo, invoiceDate } = req.body;
 
   const existing = await prisma.serviceRecord.findFirst({
     where: { id, companyId },
@@ -208,9 +215,24 @@ export async function updatePaymentStatus(
     return;
   }
 
-  const data: { paid?: boolean; invoiced?: boolean } = {};
+  const data: { paid?: boolean; invoiced?: boolean; invoiceNo?: string | null; invoiceDate?: string | null } = {};
   if (typeof paid === "boolean") data.paid = paid;
-  if (typeof invoiced === "boolean") data.invoiced = invoiced;
+  if (typeof invoiced === "boolean") {
+    data.invoiced = invoiced;
+    // Faturalandi: no ve tarih kaydedilir (tarih yoksa bugun). Geri alinirsa ikisi de silinir.
+    if (invoiced) {
+      const inv = normalizeInvoice(invoiceNo, invoiceDate);
+      if ("error" in inv) {
+        res.status(400).json({ message: inv.error });
+        return;
+      }
+      data.invoiceNo = inv.invoiceNo;
+      data.invoiceDate = inv.invoiceDate;
+    } else {
+      data.invoiceNo = null;
+      data.invoiceDate = null;
+    }
+  }
   if (data.paid === undefined && data.invoiced === undefined) {
     data.paid = !existing.paid;
   }
@@ -226,6 +248,60 @@ export async function updatePaymentStatus(
   }
 
   res.json(toPaymentDto(record));
+}
+
+// ---------------------------------------------------------------------------
+// Satis faturasi bilgisi
+// ---------------------------------------------------------------------------
+
+const todayTr = () => {
+  const d = new Date();
+  return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+};
+
+/** Fatura no (bos olabilir, en fazla 50 karakter) ve tarih (GG/AA/YYYY, yoksa bugun) */
+export function normalizeInvoice(invoiceNo: unknown, invoiceDate: unknown): { invoiceNo: string | null; invoiceDate: string } | { error: string } {
+  const no = typeof invoiceNo === "string" ? invoiceNo.trim() : "";
+  if (no.length > 50) return { error: "Fatura numarası en fazla 50 karakter olabilir." };
+  let date = typeof invoiceDate === "string" ? invoiceDate.trim() : "";
+  if (!date) date = todayTr();
+  const m = date.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  const valid = m && (() => {
+    const d = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+    return d.getFullYear() === Number(m[3]) && d.getMonth() === Number(m[2]) - 1 && d.getDate() === Number(m[1]);
+  })();
+  if (!valid) return { error: "Geçerli bir fatura tarihi girin (GG/AA/YYYY)." };
+  return { invoiceNo: no || null, invoiceDate: date };
+}
+
+/**
+ * Toplu faturalandirma: secilen servisler tek fatura no/tarihiyle faturalandi isaretlenir
+ * (orn. bir musterinin ay icindeki tum servisleri tek faturada).
+ */
+export async function bulkInvoice(req: AuthRequest, res: Response): Promise<void> {
+  const companyId = req.user!.companyId!;
+  const { ids, invoiceNo, invoiceDate } = req.body || {};
+  const list: number[] = Array.isArray(ids) ? ids.map((x: unknown) => Number(x)).filter((x: number) => Number.isInteger(x) && x > 0) : [];
+  if (!list.length) {
+    res.status(400).json({ message: "Faturalandırılacak servis seçin." });
+    return;
+  }
+  if (list.length > 500) {
+    res.status(400).json({ message: "Tek seferde en fazla 500 servis faturalandırılabilir." });
+    return;
+  }
+  const inv = normalizeInvoice(invoiceNo, invoiceDate);
+  if ("error" in inv) {
+    res.status(400).json({ message: inv.error });
+    return;
+  }
+  // Yalnizca bu sirketin kayitlari
+  await prisma.serviceRecord.updateMany({
+    where: { id: { in: list }, companyId },
+    data: { invoiced: true, invoiceNo: inv.invoiceNo, invoiceDate: inv.invoiceDate },
+  });
+  const rows = await prisma.serviceRecord.findMany({ where: { id: { in: list }, companyId }, select: PAYMENT_SELECT });
+  res.json(rows.map(toPaymentDto));
 }
 
 // ---------------------------------------------------------------------------
@@ -281,8 +357,23 @@ export async function getReceivables(req: AuthRequest, res: Response): Promise<v
     byCustomer.set(key, c);
   }
 
+  // Fatura takibi: faturasi kesilmemis servisler (odenmis olsalar da), donemden bagimsiz
+  const unbilledRows = await prisma.serviceRecord.findMany({
+    where: { companyId, invoiced: false },
+    select: { documentDate: true, fee: true, createdAt: true },
+  });
+  let unbilledAmount = 0;
+  let unbilledOldest = 0;
+  for (const r of unbilledRows) {
+    unbilledAmount += parseFloat(r.fee) || 0;
+    const d = serviceDate(r.documentDate, r.createdAt);
+    d.setHours(0, 0, 0, 0);
+    unbilledOldest = Math.max(unbilledOldest, Math.floor((today.getTime() - d.getTime()) / 86400000));
+  }
+
   const round = (n: number) => Math.round(n * 100) / 100;
   res.json({
+    unbilled: { count: unbilledRows.length, amount: round(unbilledAmount), oldestDays: Math.max(0, unbilledOldest) },
     total: round(total),
     count: rows.length,
     buckets: buckets.map((b) => ({ ...b, amount: round(b.amount) })),

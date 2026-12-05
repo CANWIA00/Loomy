@@ -44,11 +44,22 @@ interface PaymentsContextValue {
   fetchData: (silent?: boolean) => void;
   formatAmount: (amount: number) => string;
   handleTogglePaid: (record: PaymentRecord) => void;
-  handleToggleInvoiced: (record: PaymentRecord) => void;
   toggleAlert: ToggleAlertState;
   setToggleAlert: (v: ToggleAlertState) => void;
-  invoiceAlert: ToggleAlertState;
-  setInvoiceAlert: (v: ToggleAlertState) => void;
+  /** Fatura penceresi: tek servis ya da toplu secim */
+  invoiceTarget: PaymentRecord[] | null;
+  openInvoice: (records: PaymentRecord[]) => void;
+  closeInvoice: () => void;
+  /** Faturalandi isaretle (no + tarih); toplu ise ayni fatura */
+  saveInvoice: (invoiceNo: string, invoiceDate: string) => Promise<string | null>;
+  /** Faturayi geri al (tek servis) */
+  revertInvoice: () => Promise<string | null>;
+  /** Toplu faturalandirma icin coklu secim */
+  selectMode: boolean;
+  setSelectMode: (v: boolean) => void;
+  selectedIds: number[];
+  toggleSelected: (id: number) => void;
+  clearSelection: () => void;
   /** Ozet/alacak kutusundan listeye gecis: sayfa listeye kaydirilir */
   focusList: () => void;
   registerFocusList: (fn: () => void) => void;
@@ -80,7 +91,9 @@ export function PaymentsProvider({ children }: { children: ReactNode }) {
   const [invoiceDropdownOpen, setInvoiceDropdownOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [toggleAlert, setToggleAlert] = useState<ToggleAlertState>({ visible: false, record: null });
-  const [invoiceAlert, setInvoiceAlert] = useState<ToggleAlertState>({ visible: false, record: null });
+  const [invoiceTarget, setInvoiceTarget] = useState<PaymentRecord[] | null>(null);
+  const [selectMode, setSelectModeState] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const focusListRef = useRef<() => void>(() => {});
 
   const invoiceOptions: StatusOption[] = [
@@ -137,7 +150,7 @@ export function PaymentsProvider({ children }: { children: ReactNode }) {
   const preStatus = records
     .filter((s) => {
       if (searchQuery.trim()) {
-        const hay = [s.customer, s.serviceType, s.templateName, s.source?.quoteTitle, s.source?.team].filter(Boolean).join(" ").toLocaleLowerCase("tr-TR");
+        const hay = [s.customer, s.serviceType, s.templateName, s.source?.quoteTitle, s.source?.team, s.invoiceNo].filter(Boolean).join(" ").toLocaleLowerCase("tr-TR");
         const byNo =
           (s.docNo != null && matchesDocNo(searchQuery, s.docNo, t("doc.servicePrefix"))) ||
           (s.source?.quoteDocNo != null && matchesDocNo(searchQuery, s.source.quoteDocNo, t("doc.quotePrefix")));
@@ -170,12 +183,44 @@ export function PaymentsProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const handleToggleInvoiced = async (record: PaymentRecord) => {
+  // Sunucudan donen guncel kayitlari listeye yaz
+  const mergeRecords = (updated: PaymentRecord[]) => {
+    const byId = new Map(updated.map((u) => [u.id, u]));
+    setRecords((prev) => prev.map((r) => (byId.has(r.id) ? { ...r, ...byId.get(r.id)! } : r)));
+    setDataVersion((v) => v + 1);
+  };
+  const errMsg = (e: any) => e?.response?.data?.message || t("pay.errorUpdate");
+
+  const saveInvoice = async (invoiceNo: string, invoiceDate: string): Promise<string | null> => {
+    const list = invoiceTarget || [];
+    if (!list.length) return null;
     try {
-      await paymentApi.updateStatus(record.id, { invoiced: !record.invoiced });
-      setRecords((prev) => prev.map((r) => (r.id === record.id ? { ...r, invoiced: !r.invoiced } : r)));
-    } catch {
-      Alert.alert(t("common.error"), t("pay.errorUpdate"));
+      if (list.length === 1) {
+        const res = await paymentApi.updateStatus(list[0].id, { invoiced: true, invoiceNo, invoiceDate });
+        mergeRecords([res.data]);
+      } else {
+        const res = await paymentApi.bulkInvoice(list.map((r) => r.id), invoiceNo, invoiceDate);
+        mergeRecords(res.data);
+        setSelectModeState(false);
+        setSelectedIds([]);
+      }
+      setInvoiceTarget(null);
+      return null;
+    } catch (e) {
+      return errMsg(e);
+    }
+  };
+
+  const revertInvoice = async (): Promise<string | null> => {
+    const r = invoiceTarget?.[0];
+    if (!r) return null;
+    try {
+      const res = await paymentApi.updateStatus(r.id, { invoiced: false });
+      mergeRecords([res.data]);
+      setInvoiceTarget(null);
+      return null;
+    } catch (e) {
+      return errMsg(e);
     }
   };
 
@@ -213,11 +258,21 @@ export function PaymentsProvider({ children }: { children: ReactNode }) {
     fetchData,
     formatAmount,
     handleTogglePaid,
-    handleToggleInvoiced,
     toggleAlert,
     setToggleAlert,
-    invoiceAlert,
-    setInvoiceAlert,
+    invoiceTarget,
+    openInvoice: (list) => setInvoiceTarget(list),
+    closeInvoice: () => setInvoiceTarget(null),
+    saveInvoice,
+    revertInvoice,
+    selectMode,
+    setSelectMode: (v) => {
+      setSelectModeState(v);
+      if (!v) setSelectedIds([]);
+    },
+    selectedIds,
+    toggleSelected: (id) => setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id])),
+    clearSelection: () => setSelectedIds([]),
     focusList: () => focusListRef.current(),
     registerFocusList: (fn) => {
       focusListRef.current = fn;

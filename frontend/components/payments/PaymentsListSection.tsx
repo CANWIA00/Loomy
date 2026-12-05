@@ -12,6 +12,7 @@ import { usePayments } from "./PaymentsContext";
 import { parseDate, type InvoiceFilter, type SourceFilter, type StatusFilter } from "./types";
 import { periodLabel } from "./PeriodBar";
 import OptionDropdownModal from "./modals/OptionDropdownModal";
+import InvoiceModal from "./modals/InvoiceModal";
 
 const PAGE = 20;
 
@@ -36,7 +37,8 @@ export default function PaymentsListSection() {
     filteredServices, statusTotals,
     hasMore, loadMore,
     fetchData, formatAmount,
-    setToggleAlert, setInvoiceAlert,
+    setToggleAlert, openInvoice,
+    selectMode, setSelectMode, selectedIds, toggleSelected,
   } = usePayments();
   const { width } = useWindowDimensions();
   const isPhone = width < 768;
@@ -154,16 +156,18 @@ export default function PaymentsListSection() {
       className="flex-row items-center justify-center h-8 px-2.5 rounded-lg border"
       style={{
         minWidth: full ? 112 : undefined,
+        maxWidth: full ? 152 : undefined,
         backgroundColor: s.invoiced ? colors.primary + "14" : "transparent",
         borderColor: s.invoiced ? colors.primary + "55" : colors.border,
       }}
-      onPress={() => setInvoiceAlert({ visible: true, record: s })}
+      onPress={() => openInvoice([s])}
       accessibilityRole="button"
-      accessibilityLabel={s.invoiced ? t("pay.invoiced") : t("pay.notInvoiced")}
+      accessibilityLabel={s.invoiced ? `${t("pay.invoiced")} ${s.invoiceNo || ""} ${s.invoiceDate || ""}` : t("pay.notInvoiced")}
+      {...({ title: s.invoiced ? [s.invoiceNo, s.invoiceDate].filter(Boolean).join(" · ") : t("pay.invAddHint") } as any)}
     >
-      <Ionicons name={s.invoiced ? "receipt" : "receipt-outline"} size={13} color={s.invoiced ? colors.primary : colors.textMuted} />
-      <Text className="text-xs font-medium ml-1.5" style={{ color: s.invoiced ? colors.primary : colors.textSecondary }}>
-        {s.invoiced ? t("pay.invoicedShort") : t("pay.notInvoicedShort")}
+      <Ionicons name={s.invoiced ? "receipt" : "add-circle-outline"} size={13} color={s.invoiced ? colors.primary : colors.textMuted} />
+      <Text className="text-xs font-medium ml-1.5 flex-shrink" numberOfLines={1} style={{ color: s.invoiced ? colors.primary : colors.textSecondary, maxWidth: full ? 120 : 110 }}>
+        {s.invoiced ? s.invoiceNo || t("pay.invoicedShort") : t("pay.notInvoicedShort")}
       </Text>
     </TouchableOpacity>
   );
@@ -187,9 +191,23 @@ export default function PaymentsListSection() {
     );
   };
 
+  // ---------------- Toplu faturalandirma secimi
+  const checkbox = (s: PaymentRecord) => {
+    const on = selectedIds.includes(s.id);
+    return (
+      <TouchableOpacity className="mr-3" onPress={() => toggleSelected(s.id)} accessibilityRole="checkbox" accessibilityState={{ checked: on }} hitSlop={8}>
+        <Ionicons name={on ? "checkbox" : "square-outline"} size={20} color={on ? colors.primary : colors.textMuted} />
+      </TouchableOpacity>
+    );
+  };
+  const selectedRecords = filteredServices.filter((r) => selectedIds.includes(r.id));
+  const selectedTotal = selectedRecords.reduce((a, r) => a + (r.amount || 0), 0);
+  const unbilledVisible = shown.filter((r) => !r.invoiced);
+
   // ---------------- Satirlar
   const desktopRow = (s: PaymentRecord) => (
-    <View key={s.id} className="flex-row items-center px-4 py-3" style={{ borderTopWidth: 1, borderTopColor: colors.border }}>
+    <View key={s.id} className="flex-row items-center px-4 py-3" style={{ borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: selectMode && selectedIds.includes(s.id) ? colors.primary + "0D" : undefined }}>
+      {selectMode ? checkbox(s) : null}
       <Text className="w-24 text-xs" style={{ color: colors.textSecondary }}>{s.tarih}</Text>
       <View className="flex-1 pr-4" style={{ minWidth: 0 }}>
         <Text className="text-sm font-semibold" style={{ color: colors.text }} numberOfLines={1}>{s.customer}</Text>
@@ -200,14 +218,15 @@ export default function PaymentsListSection() {
         <Text className="text-sm font-semibold" style={{ color: colors.text }}>{formatAmount(s.amount)}</Text>
         {quoteNote(s)}
       </View>
-      <View className="w-32 items-start">{invoiceBadge(s, true)}</View>
+      <View className="w-40 items-start pr-2">{invoiceBadge(s, true)}</View>
       <View className="w-32 items-start">{payBadge(s, true)}</View>
     </View>
   );
 
   const phoneRow = (s: PaymentRecord) => (
-    <View key={s.id} className="px-4 py-3.5" style={{ borderTopWidth: 1, borderTopColor: colors.border }}>
+    <View key={s.id} className="px-4 py-3.5" style={{ borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: selectMode && selectedIds.includes(s.id) ? colors.primary + "0D" : undefined }}>
       <View className="flex-row items-start">
+        {selectMode ? checkbox(s) : null}
         <Text className="flex-1 pr-3 text-sm font-semibold" style={{ color: colors.text }} numberOfLines={2}>{s.customer}</Text>
         <View className="items-end">
           <Text className="text-sm font-semibold" style={{ color: colors.text }}>{formatAmount(s.amount)}</Text>
@@ -245,6 +264,19 @@ export default function PaymentsListSection() {
           ) : null}
         </View>
         <View className="flex-1" />
+        <TouchableOpacity
+          className="h-8 px-3 rounded-lg flex-row items-center justify-center mr-2"
+          style={{ backgroundColor: selectMode ? colors.primary + "1F" : colors.bgInput }}
+          onPress={() => setSelectMode(!selectMode)}
+          accessibilityRole="button"
+        >
+          <Ionicons name={selectMode ? "close" : "receipt-outline"} size={14} color={selectMode ? colors.primary : colors.textSecondary} />
+          {isPhone && !selectMode ? null : (
+            <Text className="text-xs font-semibold ml-1.5" style={{ color: selectMode ? colors.primary : colors.textSecondary }}>
+              {selectMode ? t("common.cancel") : t("pay.bulkInvoice")}
+            </Text>
+          )}
+        </TouchableOpacity>
         <TouchableOpacity
           className="h-8 w-8 rounded-lg items-center justify-center"
           style={{ backgroundColor: colors.bgInput }}
@@ -314,13 +346,43 @@ export default function PaymentsListSection() {
         </ScrollView>
       </View>
 
+      {/* Toplu faturalandirma cubugu */}
+      {selectMode ? (
+        <View className="flex-row flex-wrap items-center gap-2 px-4 py-3" style={{ backgroundColor: colors.primary + "12", borderTopWidth: 1, borderTopColor: colors.border }}>
+          <Text className="text-sm font-semibold" style={{ color: colors.text }}>
+            {t("pay.nSelected", { n: String(selectedRecords.length) })}
+            {selectedRecords.length ? <Text style={{ color: colors.textSecondary, fontWeight: "400" }}>{`  ·  ${formatAmount(selectedTotal)}`}</Text> : null}
+          </Text>
+          <View className="flex-1" />
+          {unbilledVisible.length ? (
+            <TouchableOpacity
+              className="h-9 px-3 justify-center"
+              onPress={() => unbilledVisible.forEach((r) => !selectedIds.includes(r.id) && toggleSelected(r.id))}
+              accessibilityRole="button"
+            >
+              <Text className="text-xs font-semibold" style={{ color: colors.primary }}>{t("pay.selectUnbilled", { n: String(unbilledVisible.length) })}</Text>
+            </TouchableOpacity>
+          ) : null}
+          <TouchableOpacity
+            className="h-9 px-4 rounded-lg flex-row items-center"
+            style={{ backgroundColor: colors.primary, opacity: selectedRecords.length ? 1 : 0.5 }}
+            disabled={!selectedRecords.length}
+            onPress={() => openInvoice(selectedRecords)}
+            accessibilityRole="button"
+          >
+            <Ionicons name="checkmark" size={14} color="white" />
+            <Text className="text-xs font-semibold ml-1.5" style={{ color: "white" }}>{t("pay.invSave")}</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
       {/* Liste */}
       {!isPhone && filteredServices.length > 0 ? (
         <View className="flex-row items-center px-4 py-2" style={{ backgroundColor: colors.bgCard, borderTopWidth: 1, borderTopColor: colors.border }}>
           <Text className="w-24 text-xs font-semibold" style={{ color: colors.textSecondary }}>{t("pay.colDate")}</Text>
           <Text className="flex-1 text-xs font-semibold" style={{ color: colors.textSecondary }}>{t("pay.colCustomer")}</Text>
           <Text className="w-36 text-xs font-semibold text-right pr-4" style={{ color: colors.textSecondary }}>{t("pay.colAmount")}</Text>
-          <Text className="w-32 text-xs font-semibold" style={{ color: colors.textSecondary }}>{t("pay.invoiceColumn")}</Text>
+          <Text className="w-40 text-xs font-semibold" style={{ color: colors.textSecondary }}>{t("pay.invoiceColumn")}</Text>
           <Text className="w-32 text-xs font-semibold" style={{ color: colors.textSecondary }}>{t("pay.paymentColumn")}</Text>
         </View>
       ) : null}
@@ -371,6 +433,7 @@ export default function PaymentsListSection() {
         onSelect={(v) => setSourceFilter(v as SourceFilter)}
         onClose={() => setSourceDropdownOpen(false)}
       />
+      <InvoiceModal />
       <PdfPreviewDialog
         visible={doc.preview.visible}
         title={doc.preview.title}

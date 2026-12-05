@@ -3,6 +3,8 @@ import {
   getPaymentSummary,
   getReceivables,
   updatePaymentStatus,
+  bulkInvoice,
+  normalizeInvoice,
 } from "../controllers/paymentController";
 import prisma from "../prisma";
 import { AuthRequest } from "../middleware/auth";
@@ -16,6 +18,7 @@ jest.mock("../prisma", () => ({
       findFirst: jest.fn(),
       count: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn(),
     },
     monthlyFinanceSummary: {
       findMany: jest.fn(),
@@ -87,6 +90,8 @@ describe("payment controller", () => {
               amount: 150.5,
               paid: true,
               invoiced: false,
+              invoiceNo: null,
+              invoiceDate: null,
               templateName: null,
               docNo: null,
               source: { kind: "direct", jobId: null, jobDate: null, team: null, quoteId: null, quoteDocNo: null, quoteTitle: null, quoteDate: null, quoteTotal: null },
@@ -362,6 +367,55 @@ describe("payment controller", () => {
       expect(body.total).toBe(0);
       expect(body.topCustomers).toEqual([]);
       expect(body.buckets.map((b: any) => b.count)).toEqual([0, 0, 0]);
+    });
+  });
+
+  describe("satis faturasi bilgisi", () => {
+    it("normalizeInvoice: no kirpilir, tarih yoksa bugun, gecersiz tarih reddedilir", () => {
+      const ok = normalizeInvoice("  ABC2026000123 ", "05/12/2026");
+      expect(ok).toEqual({ invoiceNo: "ABC2026000123", invoiceDate: "05/12/2026" });
+      const noNo = normalizeInvoice("", "");
+      expect("error" in noNo).toBe(false);
+      expect((noNo as any).invoiceNo).toBeNull();
+      expect((noNo as any).invoiceDate).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
+      expect("error" in normalizeInvoice("X", "31/02/2026")).toBe(true);
+      expect("error" in normalizeInvoice("X".repeat(51), "01/12/2026")).toBe(true);
+    });
+
+    it("faturalandi isaretlenince no ve tarih kaydedilir; geri alininca silinir", async () => {
+      (prisma.serviceRecord.findFirst as jest.Mock).mockResolvedValue({ id: 3, paid: false, documentDate: "01/12/2026", createdAt: new Date() });
+      (prisma.serviceRecord.update as jest.Mock).mockResolvedValue({ id: 3, customerName: "A", customerId: null, documentDate: "01/12/2026", serviceType: "", fee: "10", paid: false, invoiced: true, appointment: null });
+      await updatePaymentStatus(mockReq({ params: { id: "3" } as any, body: { invoiced: true, invoiceNo: "F-1", invoiceDate: "04/12/2026" } }), mockRes());
+      expect((prisma.serviceRecord.update as jest.Mock).mock.calls[0][0].data).toEqual({ invoiced: true, invoiceNo: "F-1", invoiceDate: "04/12/2026" });
+
+      await updatePaymentStatus(mockReq({ params: { id: "3" } as any, body: { invoiced: false } }), mockRes());
+      expect((prisma.serviceRecord.update as jest.Mock).mock.calls[1][0].data).toEqual({ invoiced: false, invoiceNo: null, invoiceDate: null });
+    });
+
+    it("gecersiz fatura tarihi 400", async () => {
+      (prisma.serviceRecord.findFirst as jest.Mock).mockResolvedValue({ id: 3 });
+      const res = mockRes();
+      await updatePaymentStatus(mockReq({ params: { id: "3" } as any, body: { invoiced: true, invoiceDate: "2026-12-04" } }), res);
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(prisma.serviceRecord.update).not.toHaveBeenCalled();
+    });
+
+    it("toplu faturalandirma yalnizca sirketin kayitlarina uygulanir", async () => {
+      (prisma.serviceRecord.updateMany as jest.Mock).mockResolvedValue({ count: 2 });
+      (prisma.serviceRecord.findMany as jest.Mock).mockResolvedValue([]);
+      const res = mockRes();
+      await bulkInvoice(mockReq({ body: { ids: [1, "2", "x", -5], invoiceNo: "F-9", invoiceDate: "01/12/2026" } }), res);
+      expect(prisma.serviceRecord.updateMany).toHaveBeenCalledWith({
+        where: { id: { in: [1, 2] }, companyId: "c1" },
+        data: { invoiced: true, invoiceNo: "F-9", invoiceDate: "01/12/2026" },
+      });
+    });
+
+    it("toplu faturalandirmada secim yoksa 400", async () => {
+      const res = mockRes();
+      await bulkInvoice(mockReq({ body: { ids: [] } }), res);
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(prisma.serviceRecord.updateMany).not.toHaveBeenCalled();
     });
   });
 });

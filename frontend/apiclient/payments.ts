@@ -27,6 +27,9 @@ export interface PaymentRecord {
   amount: number;
   paid: boolean;
   invoiced: boolean;
+  /** Kesilen satis faturasi no (bos olabilir) ve tarihi GG/AA/YYYY */
+  invoiceNo?: string | null;
+  invoiceDate?: string | null;
   /** Servis listesinde kaydin gorundugu sablon adi */
   templateName?: string | null;
   /** Firma ici servis numarasi (S-12) */
@@ -45,6 +48,8 @@ export interface PaymentSummary {
 
 /** Alacak takibi: odenmemis servisler yasa gore (donemden bagimsiz) */
 export interface Receivables {
+  /** Fatura takibi: faturasi kesilmemis servisler (donemden bagimsiz) */
+  unbilled?: { count: number; amount: number; oldestDays: number };
   total: number;
   count: number;
   buckets: { key: "0-30" | "31-60" | "60+"; count: number; amount: number }[];
@@ -69,6 +74,10 @@ export const paymentApi = {
   getReceivables: () =>
     apiClient.get<Receivables>("/payments/receivables"),
 
-  updateStatus: (id: number, status: { paid?: boolean; invoiced?: boolean }) =>
+  updateStatus: (id: number, status: { paid?: boolean; invoiced?: boolean; invoiceNo?: string; invoiceDate?: string }) =>
     apiClient.put<PaymentRecord>(`/payments/${id}/status`, status),
+
+  /** Secilen servisleri tek fatura no/tarihiyle faturalandi isaretler */
+  bulkInvoice: (ids: number[], invoiceNo: string, invoiceDate: string) =>
+    apiClient.put<PaymentRecord[]>("/payments/invoice", { ids, invoiceNo, invoiceDate }),
 };
