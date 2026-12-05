@@ -16,7 +16,7 @@ export default function ReceivablesCard({ data }: { data: FinanceData }) {
   const { colors } = useTheme();
   const { t } = useLanguage();
   const router = useRouter();
-  const { formatAmount, setStatusFilter, setAgeFilter, setSearchQuery, focusList, ageFilter } = usePayments();
+  const { formatAmount, setStatusFilter, setAgeFilter, setSearchQuery, focusList, ageFilter, setPeriod, setInvoiceFilter } = usePayments();
   const r = data.receivables;
 
   const show = (f: Exclude<AgeFilter, null>, search = "") => {
@@ -86,9 +86,36 @@ export default function ReceivablesCard({ data }: { data: FinanceData }) {
         ))
       )}
 
+      {/* Fatura takibi: faturasi kesilmemis servisler (odenmis olsa da), tum donemler */}
+      {r?.unbilled ? (
+        <TouchableOpacity
+          className="flex-row items-center rounded-xl px-3 py-2.5 mt-4"
+          style={{ backgroundColor: r.unbilled.count ? colors.primary + "12" : colors.bg }}
+          disabled={!r.unbilled.count}
+          onPress={() => {
+            setPeriod({ kind: "all" });
+            setStatusFilter("all");
+            setSearchQuery("");
+            setInvoiceFilter("faturalanmadi");
+            focusList();
+          }}
+          accessibilityRole="button"
+        >
+          <Ionicons name="receipt-outline" size={16} color={colors.primary} />
+          <View className="flex-1 ml-2">
+            <Text className="text-xs font-semibold" style={{ color: colors.text }}>{t("pay.unbilledTitle")}</Text>
+            <Text className="text-[11px]" style={{ color: r.unbilled.oldestDays > 30 ? colors.danger : colors.textSecondary }}>
+              {r.unbilled.count ? t("pay.unbilledSub", { n: String(r.unbilled.count), d: String(r.unbilled.oldestDays) }) : t("pay.unbilledNone")}
+            </Text>
+          </View>
+          {r.unbilled.count ? <Text className="text-sm font-semibold" style={{ color: colors.text }}>{formatAmount(r.unbilled.amount)}</Text> : null}
+          {r.unbilled.count ? <Ionicons name="chevron-forward" size={14} color={colors.textMuted} style={{ marginLeft: 6 }} /> : null}
+        </TouchableOpacity>
+      ) : null}
+
       {/* Eldeki stok degeri: anlik durum (akis degil), hesaplara karismaz */}
       <TouchableOpacity
-        className="flex-row items-center rounded-xl px-3 py-2.5 mt-4"
+        className="flex-row items-center rounded-xl px-3 py-2.5 mt-2"
         style={{ backgroundColor: colors.bg }}
         onPress={() => router.push("/stock")}
         accessibilityRole="link"

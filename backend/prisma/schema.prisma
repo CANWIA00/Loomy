@@ -102,6 +102,10 @@ model ServiceRecord {
   signed          Boolean  @default(false)
   paid            Boolean  @default(false)
   invoiced        Boolean  @default(false)
+  // Kesilen satis faturasi: no (istege bagli) ve tarih (GG/AA/YYYY). Ayni fatura no
+  // birden cok serviste olabilir (toplu faturalandirma).
+  invoiceNo       String?
+  invoiceDate     String?
   signature    String?
   technicianSignature String?
   usedProducts String   @default("[]")
