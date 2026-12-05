@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect, useCallback, type ReactNode } from "react";
-import { View, Text, TextInput, TouchableOpacity, Modal, ScrollView, ActivityIndicator, useWindowDimensions } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, Modal, ScrollView, ActivityIndicator, useWindowDimensions, Platform } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../contexts/ThemeContext";
 import { useLanguage } from "../../contexts/LanguageContext";
@@ -179,11 +179,40 @@ export default function QuoteForm({ variant = "card" }: QuoteFormProps) {
   const customerSectionYRef = useRef(0);
   const datesSectionYRef = useRef(0);
   const linesSectionYRef = useRef(0);
+  // Vergi no alanini ekranin ortasina getirip odaklar (proformadan "Teklifi Duzenle" ve hatali vergi no).
+  const taxFieldRef = useRef<View>(null);
+  const taxInputRef = useRef<TextInput>(null);
+  const pendingTaxRevealRef = useRef(false);
+  const revealTaxField = () => {
+    const node: any = taxFieldRef.current;
+    if (!pendingTaxRevealRef.current || !node) return;
+    pendingTaxRevealRef.current = false;
+    const focus = () => setTimeout(() => taxInputRef.current?.focus(), 400);
+    if (Platform.OS === "web") {
+      node.scrollIntoView?.({ behavior: "smooth", block: "center" });
+      focus();
+      return;
+    }
+    const scroll: any = scrollRef.current;
+    const inner = scroll?.getInnerViewRef?.() ?? scroll?.getInnerViewNode?.();
+    if (!scroll || !inner) { focus(); return; }
+    node.measureLayout(
+      inner,
+      (_x: number, y: number) => { scroll.scrollTo({ y: Math.max(0, y - 140), animated: true }); focus(); },
+      () => focus()
+    );
+  };
+
   useEffect(() => {
     if (!errorScrollNonce) return;
-    // Vergi no hatasi katlanmis musteri detaylarinda kalmasin
-    if (requiredErrors.taxNo) setCustomerDetailsOpen(true);
-    const sectionY = requiredErrors.customerName || requiredErrors.taxNo
+    if (requiredErrors.taxNo && !requiredErrors.customerName) {
+      // Telefonda katli musteri detaylari acilir; alan yerlesince (onLayout) ya da kisa gecikmeyle kaydirilir
+      setCustomerDetailsOpen(true);
+      pendingTaxRevealRef.current = true;
+      const id = setTimeout(revealTaxField, 350);
+      return () => clearTimeout(id);
+    }
+    const sectionY = requiredErrors.customerName
       ? customerSectionYRef.current
       : requiredErrors.documentDate || requiredErrors.validUntil
         ? datesSectionYRef.current
@@ -450,11 +479,18 @@ export default function QuoteForm({ variant = "card" }: QuoteFormProps) {
           </View>
 
           {/* Vergi bilgisi opsiyonel; musteri secilince kayittan gelir. Proforma icin vergi no gerekir. */}
-          <View style={cell(1, 1, 1)}>
+          <View style={cell(1, 1, 1)} ref={taxFieldRef} onLayout={revealTaxField}>
             <FieldLabel>{t("qot.taxNo")}</FieldLabel>
             <TextInput
+              ref={taxInputRef}
               className="w-full h-10 border rounded-lg px-3 text-sm"
-              style={{ backgroundColor: colors.bg, borderColor: requiredErrors.taxNo ? colors.danger : colors.border, color: colors.text }}
+              style={[
+                { backgroundColor: colors.bg, borderColor: colors.border, color: colors.text },
+                // Hata: kalin kirmizi kenar; webde odak cercevesi de kirmizi (beyaz halka ustune binmesin)
+                requiredErrors.taxNo
+                  ? ({ borderColor: colors.danger, borderWidth: 1.5, outlineColor: colors.danger } as any)
+                  : null,
+              ]}
               placeholder={t("qot.taxNoPlaceholder")}
               placeholderTextColor={colors.textMuted}
               keyboardType="number-pad"

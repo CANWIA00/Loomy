@@ -404,7 +404,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
     setShowForm(false);
   };
 
-  const handleEdit = (record: QuoteRecord) => {
+  const handleEdit = (record: QuoteRecord, opts?: { scrollTop?: boolean }) => {
     loadForm({
       title: record.title || "",
       customerName: record.customer || "",
@@ -436,11 +436,12 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
     setIsEditing(true);
     setShowForm(true);
     setRequiredErrors({ ...NO_REQUIRED_ERRORS });
-    scrollToForm();
+    // Proformadan gelindiginde form en uste degil vergi no alanina kayar
+    if (opts?.scrollTop !== false) scrollToForm();
   };
 
   const editForProforma = (record: QuoteRecord) => {
-    handleEdit(record);
+    handleEdit(record, { scrollTop: false });
     setRequiredErrors({ ...NO_REQUIRED_ERRORS, taxNo: "required" });
     // Form vergi no alanina kayar (telefonda katli musteri detaylari da acilir)
     setErrorScrollNonce((n) => n + 1);
