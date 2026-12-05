@@ -42,6 +42,18 @@ export default function CustomerDetailModal() {
                   </View>
                 ) : null}
 
+                {selectedCustomer.taxNo ? (
+                  <View className="flex-row">
+                    <Ionicons name="document-text-outline" size={16} color={colors.textMuted} style={{ width: 24, marginTop: 2 }} />
+                    <View className="flex-1 ml-1">
+                      <Text className="text-xs" style={{ color: colors.textMuted }}>{t("cst.taxNo")}</Text>
+                      <Text className="text-sm font-medium" style={{ color: colors.text }}>
+                        {[selectedCustomer.taxNo, selectedCustomer.taxOffice].filter(Boolean).join(" · ")}
+                      </Text>
+                    </View>
+                  </View>
+                ) : null}
+
                 <View className="flex-row">
                   <Ionicons name="person-outline" size={16} color={colors.textMuted} style={{ width: 24, marginTop: 2 }} />
                   <View className="flex-1 ml-1">

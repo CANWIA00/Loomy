@@ -185,6 +185,9 @@ model Customer {
   website       String?
   contactPerson String?
   contactPhone  String?
+  // Fatura icin: VKN (10 hane) ya da TCKN (11 hane) ve vergi dairesi
+  taxNo         String?
+  taxOffice     String?
   companyId     String
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt

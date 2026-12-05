@@ -1,0 +1,4 @@
+BEGIN;
+ALTER TABLE "Customer" ADD COLUMN "taxNo" TEXT,
+ADD COLUMN "taxOffice" TEXT;
+COMMIT;

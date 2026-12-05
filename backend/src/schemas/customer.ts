@@ -14,6 +14,9 @@ const customerFields = {
   website: optionalText(500),
   contactPerson: optionalText(200),
   contactPhone: optionalText(50),
+  // VKN 10, TCKN 11 hane; bos birakilabilir
+  taxNo: optionalText(20).refine((v) => !v || !v.trim() || /^\d{10,11}$/.test(v.trim()), "Vergi no 10, TC kimlik no 11 haneli olmalı."),
+  taxOffice: optionalText(100),
 };
 
 export const createCustomerSchema = z.object({

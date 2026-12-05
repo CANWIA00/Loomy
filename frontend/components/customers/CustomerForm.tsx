@@ -26,6 +26,10 @@ export default function CustomerForm() {
     setNewContact,
     newContactPhone,
     setNewContactPhone,
+    newTaxNo,
+    setNewTaxNo,
+    newTaxOffice,
+    setNewTaxOffice,
     newFax,
     setNewFax,
     newWebsite,
@@ -153,6 +157,28 @@ export default function CustomerForm() {
               keyboardType="phone-pad"
               value={newContactPhone}
               onChangeText={(v) => setNewContactPhone(v.replace(/[^0-9]/g, ""))}
+            />
+          </View>
+
+          {/* Fatura bilgisi: GIB portalina hazir bilgi icin */}
+          <View className="flex-row gap-2 mb-2">
+            <TextInput
+              className="flex-1 rounded-lg px-3 text-[13px]"
+              style={inputStyle}
+              placeholder={t("cst.taxNo")}
+              placeholderTextColor={colors.textMuted}
+              keyboardType="number-pad"
+              maxLength={11}
+              value={newTaxNo}
+              onChangeText={(v) => setNewTaxNo(v.replace(/[^0-9]/g, ""))}
+            />
+            <TextInput
+              className="w-[38%] rounded-lg px-3 text-[13px]"
+              style={inputStyle}
+              placeholder={t("cst.taxOffice")}
+              placeholderTextColor={colors.textMuted}
+              value={newTaxOffice}
+              onChangeText={setNewTaxOffice}
             />
           </View>
 
