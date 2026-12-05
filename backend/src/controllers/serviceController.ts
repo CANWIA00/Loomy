@@ -1,4 +1,5 @@
 import { Response } from "express";
+import { nextDocNo } from "../utils/docCounter";
 import prisma from "../prisma";
 import { completeQuoteJob } from "../services/quoteJobs";
 import { AuthRequest } from "../middleware/auth";
@@ -68,6 +69,7 @@ export async function createServiceRecord(
   await prisma.$transaction(async (tx) => {
     record = await tx.serviceRecord.create({
       data: {
+        docNo: await nextDocNo(tx, companyId, "service"),
         documentDate: documentDate || new Date().toLocaleDateString("tr-TR"),
         customerName: customerName.trim(),
         customerId: customerId || null,

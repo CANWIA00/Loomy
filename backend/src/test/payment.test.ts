@@ -87,7 +87,8 @@ describe("payment controller", () => {
               paid: true,
               invoiced: false,
               templateName: null,
-              source: { kind: "direct", jobId: null, jobDate: null, team: null, quoteId: null, quoteTitle: null, quoteDate: null, quoteTotal: null },
+              docNo: null,
+              source: { kind: "direct", jobId: null, jobDate: null, team: null, quoteId: null, quoteDocNo: null, quoteTitle: null, quoteDate: null, quoteTotal: null },
             },
           ],
         })
@@ -106,7 +107,7 @@ describe("payment controller", () => {
       const res = mockRes();
       await getPayments(mockReq(), res);
       const row = (res.json as jest.Mock).mock.calls[0][0].content[0];
-      expect(row.source).toEqual({ kind: "plan", jobId: 40, jobDate: "2026-12-05", team: "Saha Ekibi", quoteId: null, quoteTitle: null, quoteDate: null, quoteTotal: null });
+      expect(row.source).toEqual({ kind: "plan", jobId: 40, jobDate: "2026-12-05", team: "Saha Ekibi", quoteId: null, quoteDocNo: null, quoteTitle: null, quoteDate: null, quoteTotal: null });
     });
 
     it("tekliften gelen servis: teklif no ve KDV dahil teklif toplami (dovizli satir teklif kuruyla)", async () => {
@@ -117,7 +118,7 @@ describe("payment controller", () => {
           appointment: {
             id: 41, date: "2026-12-04", teamName: "Kamera Ekibi",
             quote: {
-              id: 12, title: "Kamera kurulumu", documentDate: "01/12/2026",
+              id: 12, docNo: 4, title: "Kamera kurulumu", documentDate: "01/12/2026",
               // 8 x 1000 TL + 100 USD x 40 = 12000 TL; KDV %20 -> 14400
               lines: JSON.stringify([
                 { name: "Kamera", quantity: 8, unitPrice: 1000, currency: "TRY" },
@@ -133,7 +134,7 @@ describe("payment controller", () => {
       const res = mockRes();
       await getPayments(mockReq(), res);
       const row = (res.json as jest.Mock).mock.calls[0][0].content[0];
-      expect(row.source).toEqual({ kind: "quote", jobId: 41, jobDate: "2026-12-04", team: "Kamera Ekibi", quoteId: 12, quoteTitle: "Kamera kurulumu", quoteDate: "01/12/2026", quoteTotal: 14400 });
+      expect(row.source).toEqual({ kind: "quote", jobId: 41, jobDate: "2026-12-04", team: "Kamera Ekibi", quoteId: 12, quoteDocNo: 4, quoteTitle: "Kamera kurulumu", quoteDate: "01/12/2026", quoteTotal: 14400 });
     });
 
     it("dovizli teklifte kur yoksa teklif toplami hesaplanmaz (yanlis karsilastirma yapilmasin)", async () => {

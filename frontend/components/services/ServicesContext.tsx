@@ -8,6 +8,7 @@ import { shareWebPdf, downloadWebPdf } from "../../utils/webPdf";
 import { embedImage } from "../../utils/pdfAssets";
 import { getTryRates } from "../../utils/currencyRates";
 import { servicePdfData, resolveServicePdfData } from "../../utils/documentPdf";
+import { matchesDocNo } from "../../utils/docNo";
 import { parseNumericInput } from "../../components/stock/format";
 import { profileApi } from "../../apiclient/profile";
 import { serviceApi, ServiceRecord } from "../../apiclient/services";
@@ -1016,7 +1017,7 @@ ucret: form.fee || "0.00",
   const filteredRecords = records.filter((k) => {
     if (filterTemplate && k.templateName !== filterTemplate) return false;
     if (filterDate && k.tarih !== filterDate) return false;
-    if (filterDocument && !`${k.customer} - ${k.tarih}`.toLowerCase().includes(filterDocument.toLowerCase())) return false;
+    if (filterDocument && !`${k.customer} - ${k.tarih}`.toLowerCase().includes(filterDocument.toLowerCase()) && !(k.docNo != null && matchesDocNo(filterDocument, k.docNo, t("doc.servicePrefix")))) return false;
     if (filterCustomer && !k.customer.toLowerCase().includes(filterCustomer.toLowerCase())) return false;
     if (filter !== "all") {
       // Kayitlarda hem "GG/AA/YYYY" hem "GG.AA.YYYY" (varsayilan tarih) bicimi var.

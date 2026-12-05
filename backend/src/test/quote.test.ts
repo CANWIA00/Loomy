@@ -8,9 +8,8 @@ import prisma from "../prisma";
 import { AuthRequest } from "../middleware/auth";
 import { Response } from "express";
 
-jest.mock("../prisma", () => ({
-  __esModule: true,
-  default: {
+jest.mock("../prisma", () => {
+  const m: any = {
     quoteRecord: {
       findMany: jest.fn(),
       findFirst: jest.fn(),
@@ -20,9 +19,13 @@ jest.mock("../prisma", () => ({
       delete: jest.fn(),
     },
     appointment: { updateMany: jest.fn() },
-    $transaction: jest.fn((ops: unknown[]) => Promise.all(ops)),
-  },
-}));
+    // Belge numarasi sayaci
+    $queryRaw: jest.fn(async () => [{ value: 5 }]),
+  };
+  // Dizi (toplu) ya da fonksiyon (etkilesimli islem) bicimi
+  m.$transaction = jest.fn((arg: any) => (typeof arg === "function" ? arg(m) : Promise.all(arg)));
+  return { __esModule: true, default: m };
+});
 
 function mockRes() {
   const res = {} as Response;
@@ -83,6 +86,9 @@ describe("quote controller", () => {
       expect(data.customerName).toBe("M");
       expect(data.lines).toBe('[{"desc":"x"}]');
       expect(data.companyId).toBe("c1");
+      // Firma ici teklif numarasi sayactan, kayitla ayni islemde
+      expect(data.docNo).toBe(5);
+      expect(prisma.$transaction).toHaveBeenCalled();
       expect(res.status).toHaveBeenCalledWith(201);
     });
   });

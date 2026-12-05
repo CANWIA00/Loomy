@@ -16,6 +16,8 @@ export const QUOTE_STATUSES: QuoteStatus[] = ["PENDING", "ACCEPTED", "REJECTED"]
 
 export interface QuoteRecord {
   id: number;
+  /** Firma ici belge numarasi (S-12 / T-12) */
+  docNo?: number | null;
   /** Teklif durumu; sunucu tarafinda yonetilir (create/update degistirmez). */
   status?: QuoteStatus;
   title: string;
@@ -47,6 +49,7 @@ export interface QuoteJobInfo {
 
 interface QuoteRecordBackend {
   id: number;
+  docNo?: number;
   title?: string;
   documentDate: string;
   customerName: string;
@@ -75,6 +78,7 @@ function toFrontend(b: QuoteRecordBackend): QuoteRecord {
   }
   return {
     id: b.id,
+    docNo: b.docNo ?? null,
     title: b.title || "",
     tarih: b.documentDate,
     customer: b.customerName,

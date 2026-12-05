@@ -20,6 +20,8 @@ jest.mock("../prisma", () => {
   const stockTransaction = { create: jest.fn(), delete: jest.fn(), deleteMany: jest.fn() };
   const financeRecomputeJob = { upsert: jest.fn(), updateMany: jest.fn(), delete: jest.fn() };
   const prismaMock: any = { serviceRecord, stockItem, stockTransaction, financeRecomputeJob };
+  // Belge numarasi sayaci (DocumentCounter artirma sorgusu)
+  prismaMock.$queryRaw = jest.fn(async () => [{ value: 7 }]);
   prismaMock.$transaction = jest.fn(async (fn: any) => fn(prismaMock));
   return { __esModule: true, default: prismaMock };
 });
@@ -93,6 +95,10 @@ describe("service controller", () => {
       expect(data.signed).toBe(false);
       expect(data.paid).toBe(false);
       expect(data.companyId).toBe("c1");
+      // Firma ici servis numarasi sayactan, kayitla ayni islemde
+      expect(data.docNo).toBe(7);
+      expect(prisma.$transaction).toHaveBeenCalled();
+      expect((prisma as any).$queryRaw).toHaveBeenCalled();
       expect(res.status).toHaveBeenCalledWith(201);
     });
 

@@ -75,6 +75,8 @@ model Company {
 
 model ServiceRecord {
   id           Int      @id @default(autoincrement())
+  // Firma ici sira numarasi (S-1, S-2 ...); DocumentCounter ile verilir, silinen numara tekrar kullanilmaz
+  docNo        Int
   documentDate String
   customerName String
   customerId   String?
@@ -113,6 +115,7 @@ model ServiceRecord {
   company     Company      @relation(fields: [companyId], references: [id])
   appointment Appointment?
 
+  @@unique([companyId, docNo])
   @@index([companyId])
   @@index([customerId])
   @@index([companyId, createdAt])
@@ -235,6 +238,8 @@ model Appointment {
 
 model QuoteRecord {
   id            Int      @id @default(autoincrement())
+  // Firma ici sira numarasi (T-1, T-2 ...)
+  docNo         Int
   title         String?
   documentDate  String
   customerName  String
@@ -260,8 +265,19 @@ model QuoteRecord {
   company     Company      @relation(fields: [companyId], references: [id])
   appointment Appointment?
 
+  @@unique([companyId, docNo])
   @@index([companyId])
   @@index([customerId])
+}
+
+// Belge numarasi sayaci: firma + tur (service | quote) basina son verilen numara.
+// Artirma ayni islem icinde satir kilidiyle yapilir; eszamanli kayitlar ayni numarayi alamaz.
+model DocumentCounter {
+  companyId String
+  kind      String
+  value     Int    @default(0)
+
+  @@id([companyId, kind])
 }
 
 model StockItem {

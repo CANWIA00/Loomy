@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { serviceNo } from "../../utils/docNo";
 import { View, Text, TextInput, TouchableOpacity, ScrollView, Modal, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../contexts/ThemeContext";
@@ -65,7 +66,7 @@ export default function RecordsSection() {
     f === "all" ? t("svc.filterAll") : f === "gun" ? t("svc.filterDay") : f === "ay" ? t("svc.filterMonth") : t("svc.filterYear");
 
   const columns: { label: string; className: string }[] = [
-    { label: t("svc.colDate"), className: "w-24" },
+    { label: `${t("doc.no")} · ${t("svc.colDate")}`, className: "w-24" },
     { label: t("svc.colCustomer"), className: "flex-1" },
     { label: t("svc.colTemplate"), className: "w-32" },
     { label: t("svc.colAmount"), className: "w-28 text-right" },
@@ -219,6 +220,7 @@ export default function RecordsSection() {
                 <View className="flex-row items-start justify-between">
                   <View className="flex-1 pr-2">
                     <View className="flex-row items-baseline flex-wrap gap-x-2">
+                      {k.docNo != null ? <Text className="text-xs font-bold" style={{ color: colors.primary }}>{serviceNo(k.docNo, t)}</Text> : null}
                       <Text className="text-xs font-semibold" style={{ color: colors.textSecondary }}>{k.tarih}</Text>
                       <Text className="flex-1 text-sm font-semibold" style={{ color: colors.text }} numberOfLines={1}>
                         {k.customer}
@@ -272,7 +274,10 @@ export default function RecordsSection() {
                 className="flex-row items-center px-3 py-3 border-b"
                 style={{ borderColor: colors.borderAlt }}
               >
-                <Text className="w-24 text-xs" style={{ color: colors.textSecondary }}>{k.tarih}</Text>
+                <View className="w-24">
+                  {k.docNo != null ? <Text className="text-xs font-bold" style={{ color: colors.primary }}>{serviceNo(k.docNo, t)}</Text> : null}
+                  <Text className="text-xs mt-0.5" style={{ color: colors.textSecondary }}>{k.tarih}</Text>
+                </View>
                 <View className="flex-1 pr-3">
                   <Text className="text-sm font-medium" style={{ color: colors.text }} numberOfLines={1}>{k.customer}</Text>
                   <Text className="text-[11px] mt-0.5" style={{ color: colors.textSecondary }} numberOfLines={1}>{k.service}</Text>

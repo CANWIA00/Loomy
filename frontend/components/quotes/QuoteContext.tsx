@@ -8,6 +8,7 @@ import { shareWebPdf, downloadWebPdf } from "../../utils/webPdf";
 import { embedImage } from "../../utils/pdfAssets";
 import { sharePdfFile } from "../../utils/sharePdf";
 import { quotePdfData, resolveQuotePdfData } from "../../utils/documentPdf";
+import { matchesDocNo } from "../../utils/docNo";
 import { profileApi } from "../../apiclient/profile";
 import { quoteApi, QuoteRecord, type QuoteStatus } from "../../apiclient/quotes";
 import { customerApi, Customer } from "../../apiclient/customers";
@@ -587,7 +588,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
   const filteredRecords = records.filter((k) => {
     if (statusFilter !== "all" && (k.status || "PENDING") !== statusFilter) return false;
     if (filterDate && k.tarih !== filterDate) return false;
-    if (filterCustomer && !k.customer.toLowerCase().includes(filterCustomer.toLowerCase())) return false;
+    if (filterCustomer && !k.customer.toLowerCase().includes(filterCustomer.toLowerCase()) && !(k.title || "").toLowerCase().includes(filterCustomer.toLowerCase()) && !(k.docNo != null && matchesDocNo(filterCustomer, k.docNo, t("doc.quotePrefix")))) return false;
     if (filter !== "all") {
       const [g, a, y] = k.tarih.split("/").map(Number);
       const bugun = new Date();

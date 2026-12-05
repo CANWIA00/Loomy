@@ -84,6 +84,7 @@ const companyFields = (c: PdfCompany) => ({
 /** Servis kaydi -> servis formu PDF verisi (resimler gomulmeden) */
 export function servicePdfData(record: ServiceRecord, c: PdfCompany): PdfData {
   return {
+    docNo: record.docNo ?? null,
     customerName: record.customer,
     documentDate: record.tarih,
     serviceAddress: record.adres,
@@ -139,6 +140,7 @@ export async function resolveServicePdfData(record: ServiceRecord, c: PdfCompany
 export function quotePdfData(record: QuoteRecord, c: PdfCompany, currentRates: any): QuotePdfData {
   const savedRates = record.tryRates && record.tryRates.rates && Object.keys(record.tryRates.rates).length ? record.tryRates : null;
   return {
+    docNo: record.docNo ?? null,
     title: record.title || "",
     customerName: record.customer,
     contactPerson: record.contactPerson,

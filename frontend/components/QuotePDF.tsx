@@ -380,6 +380,7 @@ export function generateQuotePDFHtml(
         ${displayTitle ? `<div class="quote-title">${escapeHtml(displayTitle)}</div>` : ""}
       </div>
       <div class="title-area">
+        ${data.docNo ? `<div class="title-date">${t("doc.no")}: ${t("doc.quotePrefix")}-${data.docNo}</div>` : ""}
         <div class="title-date">${t("qot.date")} ${escapeHtml(data.documentDate) || ""}</div>
         ${data.validUntil ? `<div class="title-date">${t("qot.validUntil")} ${escapeHtml(data.validUntil)}</div>` : ""}
       </div>
