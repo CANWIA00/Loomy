@@ -15,7 +15,7 @@ import { customerApi, Customer } from "../../apiclient/customers";
 import { useLanguage } from "../../contexts/LanguageContext";
 import { useAuth } from "../../contexts/AuthContext";
 import { useCurrency } from "../../contexts/CurrencyContext";
-import { freshQuoteForm, todayDateInput, emptyLine, parseNumericInput, initialNewCustomerForm, type QuoteFormData, type QuotePdfData, type QuoteFilter, type NewCustomerFormData, validateQuoteForm, hasQuoteErrors, NO_QUOTE_ERRORS, type QuoteValidation } from "./types";
+import { freshQuoteForm, todayDateInput, emptyLine, parseNumericInput, initialNewCustomerForm, type QuoteFormData, type QuotePdfData, type QuotePdfKind, type QuoteFilter, type NewCustomerFormData, validateQuoteForm, hasQuoteErrors, NO_QUOTE_ERRORS, type QuoteValidation } from "./types";
 
 interface DeleteAlertState {
   visible: boolean;
@@ -92,6 +92,13 @@ interface QuoteContextValue {
   handleView: (record: QuoteRecord) => void;
   openQuotePDF: (record: QuoteRecord) => void;
   handleShare: (record: QuoteRecord) => void;
+  /** Kabul edilen tekliften proforma fatura onizlemesi (vergi no yoksa uyari acar) */
+  openProforma: (record: QuoteRecord) => void;
+  /** Vergi no eksik oldugu icin proformasi cikarilamayan teklif */
+  proformaMissingTax: QuoteRecord | null;
+  setProformaMissingTax: (v: QuoteRecord | null) => void;
+  /** Onizlemedeki belgenin turu (pencere basligi icin) */
+  pdfPreviewKind: QuotePdfKind;
   handleEdit: (record: QuoteRecord) => void;
   handleDuplicate: (record: QuoteRecord) => void;
   deleteAlert: DeleteAlertState;
@@ -146,6 +153,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
   const [pdfPreviewVisible, setPdfPreviewVisible] = useState(false);
   const [pdfPreviewHtml, setPdfPreviewHtml] = useState("");
   const [pdfPreviewData, setPdfPreviewData] = useState<QuotePdfData | null>(null);
+  const [proformaMissingTax, setProformaMissingTax] = useState<QuoteRecord | null>(null);
   const [pdfZoom, setPdfZoom] = useState(50);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -284,6 +292,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
       setErrorScrollNonce((n) => n + 1);
       const missing: string[] = [];
       if (errors.customerName) missing.push(`• ${t("qot.customerName")}`);
+      if (errors.taxNo) missing.push(`• ${t("qot.taxNo")} (${t("qot.errTaxNoField")})`);
       if (errors.documentDate) missing.push(`• ${t("qot.documentDate")}${errors.documentDate === "invalid" ? ` (${t("qot.errDateInvalid")})` : ""}`);
       if (errors.validUntil) {
         const why = errors.validUntil === "invalid" ? t("qot.errDateInvalid") : errors.validUntil === "beforeDocument" ? t("qot.errBeforeDocument") : "";
@@ -328,6 +337,8 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
         website: dataToSave.website,
         adres: dataToSave.address,
         subscriberNo: dataToSave.subscriberNo,
+        taxNo: dataToSave.taxNo.trim(),
+        taxOffice: dataToSave.taxOffice.trim(),
         notlar: dataToSave.notes,
         validUntil: dataToSave.validUntil,
         lines: (dataToSave.lines || []).map((l) => ({
@@ -397,6 +408,8 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
       website: record.website || "",
       address: record.adres || "",
       subscriberNo: record.subscriberNo || "",
+      taxNo: record.taxNo || "",
+      taxOffice: record.taxOffice || "",
       documentDate: record.tarih || "",
       validUntil: record.validUntil || "",
       notes: record.notlar || "",
@@ -430,6 +443,8 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
       website: record.website || "",
       address: record.adres || "",
       subscriberNo: record.subscriberNo || "",
+      taxNo: record.taxNo || "",
+      taxOffice: record.taxOffice || "",
       documentDate: todayDateInput(),
       validUntil: todayDateInput(),
       notes: record.notlar || "",
@@ -611,10 +626,10 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
     try {
       const html = generateHtml(data);
       if (Platform.OS === "web") {
-        const fileName = [t("qot.pdfFileName"), data.customerName, data.documentDate].filter(Boolean).join(" - ").replace(/[\\/:*?"<>|]+/g, "-").trim();
+        const fileName = [t(data.kind === "proforma" ? "qot.proformaFileName" : "qot.pdfFileName"), data.customerName, data.documentDate].filter(Boolean).join(" - ").replace(/[\\/:*?"<>|]+/g, "-").trim();
         await downloadWebPdf(html, fileName);
       } else {
-        const fileName = [t("qot.pdfFileName"), data.customerName, data.documentDate].filter(Boolean).join(" - ").replace(/[\\/:*?"<>|]+/g, "-").trim();
+        const fileName = [t(data.kind === "proforma" ? "qot.proformaFileName" : "qot.pdfFileName"), data.customerName, data.documentDate].filter(Boolean).join(" - ").replace(/[\\/:*?"<>|]+/g, "-").trim();
         const { uri } = await Print.printToFileAsync({
           html,
           base64: false,
@@ -647,6 +662,35 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
 
   const handleView = async (record: QuoteRecord) => {
     const pdfData = await resolvePdfData(record);
+    setPdfPreviewHtml(generateHtml(pdfData));
+    setPdfPreviewData(pdfData);
+    setPdfZoom(initialPreviewZoom());
+    setPdfPreviewVisible(true);
+  };
+
+  /**
+   * Proforma icin teklif kaydi: vergi no teklifte yoksa bagli musteri kaydindan tamamlanir
+   * (vergi no sonradan musteriye girilmis olabilir). Hala yoksa null.
+   */
+  const withTaxInfo = async (record: QuoteRecord): Promise<QuoteRecord | null> => {
+    if ((record.taxNo || "").trim()) return record;
+    if (!record.customerId) return null;
+    let c: Customer | undefined = customerList.find((x) => x.id === record.customerId);
+    if (!c?.taxNo) {
+      try { c = (await customerApi.getById(record.customerId)).data as Customer; } catch { c = undefined; }
+    }
+    if (!c?.taxNo?.trim()) return null;
+    return { ...record, taxNo: c.taxNo.trim(), taxOffice: (record.taxOffice || "").trim() || c.taxOffice || "" };
+  };
+
+  const openProforma = async (record: QuoteRecord) => {
+    const rec = await withTaxInfo(record);
+    if (!rec) {
+      setProformaMissingTax(record);
+      return;
+    }
+    // Proforma bugunun tarihiyle duzenlenir; teklifin gecerlilik tarihi proformaya tasinmaz.
+    const pdfData: QuotePdfData = { ...(await resolvePdfData(rec)), kind: "proforma", documentDate: todayDateInput(), validUntil: "" };
     setPdfPreviewHtml(generateHtml(pdfData));
     setPdfPreviewData(pdfData);
     setPdfZoom(initialPreviewZoom());
@@ -706,6 +750,8 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
       fax: "",
       website: "",
       subscriberNo: "",
+      taxNo: "",
+      taxOffice: "",
     }));
   };
 
@@ -722,6 +768,8 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
       fax: c.fax || "",
       website: c.website || "",
       subscriberNo: c.subscriberNo || "",
+      taxNo: c.taxNo || "",
+      taxOffice: c.taxOffice || "",
     }));
   };
 
@@ -811,6 +859,10 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
     handleView,
     openQuotePDF,
     handleShare,
+    openProforma,
+    proformaMissingTax,
+    setProformaMissingTax,
+    pdfPreviewKind: pdfPreviewData?.kind || "quote",
     handleEdit,
     handleDuplicate,
     deleteAlert,

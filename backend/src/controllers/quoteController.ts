@@ -40,7 +40,7 @@ export async function createQuoteRecord(
   res: Response
 ): Promise<void> {
   const {
-    title, documentDate, customerName, customerId, contactPerson, email, phone, fax, website, subscriberNo, address,
+    title, documentDate, customerName, customerId, contactPerson, email, phone, fax, website, subscriberNo, taxNo, taxOffice, address,
     notes, lines, validUntil, tryRates,
   } = req.body;
   const companyId = req.user!.companyId!;
@@ -64,6 +64,8 @@ export async function createQuoteRecord(
       fax: fax || null,
       website: website || null,
       subscriberNo: subscriberNo || null,
+      taxNo: taxNo?.trim() || null,
+      taxOffice: taxOffice?.trim() || null,
       address: address || null,
       notes: notes || null,
       lines: JSON.stringify(lines || []),
@@ -83,7 +85,7 @@ export async function updateQuoteRecord(
   const id = parseInt(String(req.params.id));
   const companyId = req.user!.companyId!;
   const {
-    title, documentDate, customerName, customerId, contactPerson, email, phone, fax, website, subscriberNo, address,
+    title, documentDate, customerName, customerId, contactPerson, email, phone, fax, website, subscriberNo, taxNo, taxOffice, address,
     notes, lines, validUntil, tryRates,
   } = req.body;
 
@@ -109,6 +111,8 @@ export async function updateQuoteRecord(
       fax: fax ?? existing.fax,
       website: website ?? existing.website,
       subscriberNo: subscriberNo ?? existing.subscriberNo,
+      taxNo: taxNo === undefined ? existing.taxNo : taxNo?.trim() || null,
+      taxOffice: taxOffice === undefined ? existing.taxOffice : taxOffice?.trim() || null,
       address: address ?? existing.address,
       notes: notes ?? existing.notes,
       lines: lines ? JSON.stringify(lines) : existing.lines,
@@ -233,6 +237,8 @@ export async function saveQuoteCustomer(req: AuthRequest, res: Response): Promis
         fax: opt(quote.fax),
         website: opt(quote.website),
         subscriberNo: opt(quote.subscriberNo),
+        taxNo: opt(quote.taxNo),
+        taxOffice: opt(quote.taxOffice),
       },
     });
     await tx.quoteRecord.update({ where: { id: quote.id }, data: { customerId: customer.id } });

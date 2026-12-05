@@ -40,8 +40,12 @@ export function generateQuotePDFHtml(
 ): string {
   const lines = (data.lines || []).filter((l) => l && (l.name || l.details) && l.quantity > 0);
 
+  const isProforma = data.kind === "proforma";
   const titleSuffix = lang === "tr" ? "Teklifi" : "Quote";
-  const displayTitle = data.title
+  // Proformada baslik "PROFORMA FATURA"; teklif basligi ("... Teklifi" eki olmadan) altinda konu olarak kalir
+  const displayTitle = isProforma
+    ? (data.title || "").trim()
+    : data.title
     ? new RegExp(`${titleSuffix}$`, "i").test(data.title.trim())
       ? data.title
       : `${data.title.trim()} ${titleSuffix}`
@@ -189,6 +193,18 @@ export function generateQuotePDFHtml(
       font-size: 15px;
       font-weight: bold;
       letter-spacing: 0.5px;
+    }
+    .doc-kind {
+      font-size: 13px;
+      font-weight: bold;
+      letter-spacing: 1.5px;
+      margin-top: 3px;
+    }
+    .proforma-note {
+      font-size: 7px;
+      color: #666;
+      text-align: right;
+      margin-top: 4px;
     }
     .quote-title {
       font-size: 10px;
@@ -377,11 +393,12 @@ export function generateQuotePDFHtml(
       </div>
 <div class="header-title">
         <div class="title">${escapeHtml(data.companyName)}</div>
+        ${isProforma ? `<div class="doc-kind">${t("qot.proformaHeading")}</div>` : ""}
         ${displayTitle ? `<div class="quote-title">${escapeHtml(displayTitle)}</div>` : ""}
       </div>
       <div class="title-area">
-        ${data.docNo ? `<div class="title-date">${t("doc.no")}: ${t("doc.quotePrefix")}-${data.docNo}</div>` : ""}
-        <div class="title-date">${t("qot.date")} ${escapeHtml(data.documentDate) || ""}</div>
+        ${data.docNo ? `<div class="title-date">${isProforma ? t("qot.proformaQuoteRef") : t("doc.no")}: ${t("doc.quotePrefix")}-${data.docNo}</div>` : ""}
+        <div class="title-date">${isProforma ? t("qot.proformaDate") : t("qot.date")} ${escapeHtml(data.documentDate) || ""}</div>
         ${data.validUntil ? `<div class="title-date">${t("qot.validUntil")} ${escapeHtml(data.validUntil)}</div>` : ""}
       </div>
     </div>
@@ -410,6 +427,8 @@ export function generateQuotePDFHtml(
           ${data.address ? `<div class="info-item"><span class="label">${t("qot.address")}</span> <span class="value">${escapeHtml(data.address)}</span></div>` : ""}
           ${data.website ? `<div class="info-item"><span class="label">${t("qot.website")}</span> <span class="value">${escapeHtml(data.website)}</span></div>` : ""}
           ${data.subscriberNo ? `<div class="info-item"><span class="label">${t("qot.subscriberNo")}</span> <span class="value">${escapeHtml(data.subscriberNo)}</span></div>` : ""}
+          ${data.taxOffice ? `<div class="info-item"><span class="label">${t("qot.taxOffice")}</span> <span class="value">${escapeHtml(data.taxOffice)}</span></div>` : ""}
+          ${data.taxNo ? `<div class="info-item"><span class="label">${t("qot.taxNo")}</span> <span class="value">${escapeHtml(data.taxNo)}</span></div>` : ""}
         </div>
       </div>
     </div>
@@ -443,6 +462,7 @@ export function generateQuotePDFHtml(
           </tbody>
         </table>
       </div>
+      ${isProforma ? `<div class="proforma-note">${t("qot.proformaNote")}</div>` : ""}
     </div>
 
     ${renderCompanyFooter(data, lang, t)}

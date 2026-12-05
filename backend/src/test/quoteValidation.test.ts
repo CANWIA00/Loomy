@@ -65,4 +65,27 @@ describe("teklif zorunlu alanlari (sunucu)", () => {
     expect(res.status).toBe(400);
     expect(prisma.quoteRecord.update).not.toHaveBeenCalled();
   });
+
+  it("vergi no opsiyonel: bos birakilinca null kaydedilir", async () => {
+    const res = await post({ ...valid, taxNo: "", taxOffice: "" });
+    expect(res.status).toBe(201);
+    expect(prisma.quoteRecord.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ taxNo: null, taxOffice: null }) })
+    );
+  });
+
+  it("gecerli vergi no ve daire kaydedilir", async () => {
+    const res = await post({ ...valid, taxNo: " 1234567890 ", taxOffice: " Kadıköy " });
+    expect(res.status).toBe(201);
+    expect(prisma.quoteRecord.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ taxNo: "1234567890", taxOffice: "Kadıköy" }) })
+    );
+  });
+
+  it.each([["123"], ["12345678901234"], ["12345abcde"]])("hatali vergi no (%s) -> 400", async (taxNo) => {
+    const res = await post({ ...valid, taxNo });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe("Vergi no 10, TC kimlik no 11 haneli olmalı.");
+    expect(prisma.quoteRecord.create).not.toHaveBeenCalled();
+  });
 });

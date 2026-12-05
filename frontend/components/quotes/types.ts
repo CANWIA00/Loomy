@@ -37,6 +37,8 @@ export interface QuoteFormData {
   website: string;
   address: string;
   subscriberNo: string;
+  taxNo: string;
+  taxOffice: string;
   documentDate: string;
   validUntil: string;
   notes: string;
@@ -83,6 +85,8 @@ export const initialQuoteForm: QuoteFormData = {
   website: "",
   address: "",
   subscriberNo: "",
+  taxNo: "",
+  taxOffice: "",
   documentDate: "",
   validUntil: "",
   notes: "",
@@ -99,7 +103,11 @@ export function formatNumericInput(value: number | string): string {
   return String(value || 0).replace(".", ",");
 }
 
+export type QuotePdfKind = "quote" | "proforma";
+
 export interface QuotePdfData {
+  /** Belge turu: teklif (varsayilan) ya da kabul edilen tekliften proforma fatura */
+  kind?: QuotePdfKind;
   /** Firma ici teklif numarasi; PDF'te "No: T-12" */
   docNo?: number | null;
   title: string;
@@ -113,6 +121,8 @@ export interface QuotePdfData {
   website: string;
   address: string;
   subscriberNo: string;
+  taxNo?: string;
+  taxOffice?: string;
   notes: string;
   lines: QuoteLine[];
   companyName: string;
@@ -192,14 +202,19 @@ export interface QuoteValidation {
   quantity: number[];
   /** Birim fiyati bos/0 olan satirlar */
   unitPrice: number[];
+  /** Vergi no dolu ama 10/11 haneli rakam degil (bos birakilabilir) */
+  taxNo: boolean;
 }
 
+/** Vergi no opsiyonel; doluysa VKN 10 / TCKN 11 haneli rakam olmali. */
+export const isValidTaxNo = (v: string) => /^\d{10,11}$/.test((v || "").trim());
+
 export const NO_QUOTE_ERRORS: QuoteValidation = {
-  customerName: false, documentDate: null, validUntil: null, lines: [], quantity: [], unitPrice: [],
+  customerName: false, documentDate: null, validUntil: null, lines: [], quantity: [], unitPrice: [], taxNo: false,
 };
 
 export function hasQuoteErrors(v: QuoteValidation): boolean {
-  return v.customerName || !!v.documentDate || !!v.validUntil || v.lines.length > 0 || v.quantity.length > 0 || v.unitPrice.length > 0;
+  return v.customerName || !!v.documentDate || !!v.validUntil || v.lines.length > 0 || v.quantity.length > 0 || v.unitPrice.length > 0 || v.taxNo;
 }
 
 /**
@@ -212,6 +227,7 @@ export function hasQuoteErrors(v: QuoteValidation): boolean {
 export function validateQuoteForm(form: QuoteFormData): QuoteValidation {
   const v: QuoteValidation = { ...NO_QUOTE_ERRORS, lines: [], quantity: [], unitPrice: [] };
   v.customerName = !form.customerName.trim();
+  v.taxNo = !!(form.taxNo || "").trim() && !isValidTaxNo(form.taxNo);
 
   const doc = parseQuoteDate(form.documentDate);
   v.documentDate = !form.documentDate.trim() ? "required" : doc ? null : "invalid";

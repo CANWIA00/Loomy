@@ -14,13 +14,15 @@ interface Props {
 export default function QuoteActionsMenu({ record, visible, onClose }: Props) {
   const { colors } = useTheme();
   const { t } = useLanguage();
-  const { handleShare, handleView, openQuotePDF, handleEdit, handleDuplicate, setDeleteAlert, createServiceFromQuote } = useQuotes();
+  const { handleShare, handleView, openQuotePDF, handleEdit, handleDuplicate, setDeleteAlert, createServiceFromQuote, openProforma } = useQuotes();
 
   const actions: { key: string; label: string; icon: keyof typeof Ionicons.glyphMap; color: string; onPress: () => void }[] = record
     ? [
         { key: "preview", label: t("qot.preview"), icon: "eye-outline", color: colors.primary, onPress: () => { onClose(); handleView(record); } },
         { key: "edit", label: t("common.edit"), icon: "create-outline", color: colors.teal, onPress: () => { onClose(); handleEdit(record); } },
         ...(record.job?.status === "DONE" ? [] : [{ key: "service", label: t("qot.createServiceForm"), icon: "construct-outline" as const, color: colors.success, onPress: () => { onClose(); createServiceFromQuote(record); } }]),
+        // Proforma yalnizca kabul edilen tekliften cikarilir
+        ...(record.status === "ACCEPTED" ? [{ key: "proforma", label: t("qot.proforma"), icon: "receipt-outline" as const, color: colors.primary, onPress: () => { onClose(); openProforma(record); } }] : []),
         { key: "duplicate", label: t("qot.copy"), icon: "copy-outline", color: colors.textSecondary, onPress: () => { onClose(); handleDuplicate(record); } },
         { key: "share", label: t("qot.share"), icon: "share-social-outline", color: colors.purple, onPress: () => { onClose(); handleShare(record); } },
         { key: "download", label: t("qot.downloadPdf"), icon: "download-outline", color: colors.warning, onPress: () => { onClose(); openQuotePDF(record); } },

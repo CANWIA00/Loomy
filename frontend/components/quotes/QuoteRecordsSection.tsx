@@ -37,6 +37,7 @@ export default function QuoteRecordsSection() {
     handleShare,
     handleView,
     openQuotePDF,
+    openProforma,
     handleEdit,
     handleDuplicate,
     setDeleteAlert,
@@ -128,7 +129,7 @@ export default function QuoteRecordsSection() {
             <Text className="flex-1 text-xs font-semibold" style={{ color: colors.textSecondary }}>{t("qot.colCustomer")}</Text>
             <Text className="w-28 text-xs font-semibold text-right" style={{ color: colors.textSecondary }}>{t("qot.colTotal")}</Text>
             <Text className="w-28 ml-6 text-xs font-semibold" style={{ color: colors.textSecondary }}>{t("qot.colStatus")}</Text>
-            <View className="w-64 ml-2" />
+            <View className="w-72 ml-2" />
           </View>
         )}
 
@@ -235,7 +236,7 @@ export default function QuoteRecordsSection() {
                   <QuoteJobBadge record={k} />
                 </View>
                 {/* Tum islemler gorunur; Sil yanlislikla tiklanmasin diye en sonda, ayirici cizgiyle ayri (onay da sorar). */}
-                <View className="w-64 ml-2 flex-row items-center justify-end gap-1">
+                <View className="w-72 ml-2 flex-row items-center justify-end gap-1">
                   <RowAction icon="eye-outline" color={colors.primary} label={t("qot.preview")} onPress={() => handleView(k)} />
                   <RowAction icon="create-outline" color={colors.teal} label={t("common.edit")} onPress={() => handleEdit(k)} />
                   {/* Servisi tamamlanan teklifte yeni servis formu acilmaz; hizalama bozulmasin diye bos yer */}
@@ -243,6 +244,12 @@ export default function QuoteRecordsSection() {
                     <View style={{ width: 32, height: 32 }} />
                   ) : (
                     <RowAction icon="construct-outline" color={colors.success} label={t("qot.createServiceForm")} onPress={() => createServiceFromQuote(k)} />
+                  )}
+                  {/* Proforma yalnizca kabul edilen teklifte; digerlerinde hizalama icin bos yer */}
+                  {k.status === "ACCEPTED" ? (
+                    <RowAction icon="receipt-outline" color={colors.primary} label={t("qot.proforma")} onPress={() => openProforma(k)} />
+                  ) : (
+                    <View style={{ width: 32, height: 32 }} />
                   )}
                   <RowAction icon="copy-outline" color={colors.textSecondary} label={t("qot.copy")} onPress={() => handleDuplicate(k)} />
                   <RowAction icon="download-outline" color={colors.warning} label={t("qot.downloadPdf")} onPress={() => openQuotePDF(k)} />

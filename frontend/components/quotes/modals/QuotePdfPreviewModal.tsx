@@ -4,11 +4,11 @@ import PdfPreviewDialog from "../../PdfPreviewDialog";
 
 export default function QuotePdfPreviewModal() {
   const { t } = useLanguage();
-  const { pdfPreviewVisible, setPdfPreviewVisible, pdfPreviewHtml, pdfZoom, setPdfZoom, handleDownloadPDF } = useQuotes();
+  const { pdfPreviewVisible, setPdfPreviewVisible, pdfPreviewHtml, pdfZoom, setPdfZoom, handleDownloadPDF, pdfPreviewKind } = useQuotes();
   return (
     <PdfPreviewDialog
       visible={pdfPreviewVisible}
-      title={t("qot.pdfTitle")}
+      title={t(pdfPreviewKind === "proforma" ? "qot.proformaPreviewTitle" : "qot.pdfTitle")}
       html={pdfPreviewHtml}
       zoom={pdfZoom}
       onZoomChange={setPdfZoom}
