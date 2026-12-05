@@ -9,7 +9,8 @@ import { serviceNo, quoteNo } from "../../utils/docNo";
 import PdfPreviewDialog from "../PdfPreviewDialog";
 import { useDocPreview } from "./useDocPreview";
 import { usePayments } from "./PaymentsContext";
-import { TIME_FILTERS, parseDate, type TimeFilter, type InvoiceFilter, type SourceFilter, type StatusFilter } from "./types";
+import { parseDate, type InvoiceFilter, type SourceFilter, type StatusFilter } from "./types";
+import { periodLabel } from "./PeriodBar";
 import OptionDropdownModal from "./modals/OptionDropdownModal";
 
 const PAGE = 20;
@@ -27,7 +28,7 @@ export default function PaymentsListSection() {
   const { colors } = useTheme();
   const { t } = useLanguage();
   const {
-    timeFilter, setTimeFilter,
+    period, ageFilter, setAgeFilter,
     statusFilter, setStatusFilter,
     searchQuery, setSearchQuery,
     invoiceFilter, setInvoiceFilter, invoiceDropdownOpen, setInvoiceDropdownOpen, invoiceOptions,
@@ -40,25 +41,25 @@ export default function PaymentsListSection() {
   const { width } = useWindowDimensions();
   const isPhone = width < 768;
   const doc = useDocPreview();
-  const [timeOpen, setTimeOpen] = useState(false);
   const [visible, setVisible] = useState(PAGE);
 
   // Suzgec degisince bastan goster
-  useEffect(() => setVisible(PAGE), [searchQuery, timeFilter, statusFilter, invoiceFilter, sourceFilter]);
+  useEffect(() => setVisible(PAGE), [searchQuery, period, ageFilter, statusFilter, invoiceFilter, sourceFilter]);
 
   const shown = filteredServices.slice(0, visible);
   const remaining = filteredServices.length - shown.length;
-  const anyFilter = !!searchQuery || timeFilter !== "all" || invoiceFilter !== "all" || sourceFilter !== "all";
-
-  const timeLabel = (f: TimeFilter) => (f === "all" ? t("pay.periodAll") : f === "gun" ? t("pay.today") : f === "hafta" ? t("pay.thisWeek") : t("pay.thisMonth"));
-  const timeOptions = TIME_FILTERS.map((f) => ({ label: timeLabel(f), value: f }));
+  const anyFilter = !!searchQuery || !!ageFilter || invoiceFilter !== "all" || sourceFilter !== "all";
 
   const clearFilters = () => {
     setSearchQuery("");
-    setTimeFilter("all");
+    setAgeFilter(null);
     setInvoiceFilter("all");
     setSourceFilter("all");
   };
+  // Liste sayfanin donemini izler; alacak kutusundan gelindiyse donem yerine alacak yasi
+  const scopeLabel = ageFilter
+    ? ageFilter === "any" ? t("pay.scopeAllReceivables") : t("pay.scopeAge", { age: ageFilter === "0-30" ? t("pay.age0") : ageFilter === "31-60" ? t("pay.age31") : t("pay.age60") })
+    : periodLabel(period, t);
 
   const daysWaiting = (s: PaymentRecord) => {
     const d = parseDate(s.tarih);
@@ -231,6 +232,18 @@ export default function PaymentsListSection() {
       <View className="flex-row items-center px-4 pt-4 pb-3">
         <Ionicons name="wallet-outline" size={18} color={colors.primary} />
         <Text className="text-base font-semibold ml-2" style={{ color: colors.text }}>{t("pay.listTitle")}</Text>
+        {/* Hangi kayitlar listeleniyor: donem ya da alacak suzgeci (kaldirilabilir) */}
+        <View
+          className="flex-row items-center ml-2 px-2.5 h-7 rounded-full"
+          style={{ backgroundColor: ageFilter ? colors.warning + "1F" : colors.bgInput }}
+        >
+          <Text className="text-xs font-medium" style={{ color: ageFilter ? colors.warning : colors.textSecondary }} numberOfLines={1}>{scopeLabel}</Text>
+          {ageFilter ? (
+            <TouchableOpacity className="ml-1.5" onPress={() => { setAgeFilter(null); setStatusFilter("all"); setSearchQuery(""); }} accessibilityLabel={t("pay.clearFilters")}>
+              <Ionicons name="close" size={14} color={colors.warning} />
+            </TouchableOpacity>
+          ) : null}
+        </View>
         <View className="flex-1" />
         <TouchableOpacity
           className="h-8 w-8 rounded-lg items-center justify-center"
@@ -290,7 +303,6 @@ export default function PaymentsListSection() {
         </View>
         <ScrollView horizontal={isPhone} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, alignItems: "center" }} style={isPhone ? undefined : { flexGrow: 0 }}>
           <View className="flex-row gap-2 items-center">
-            {filterBtn("calendar-outline", timeLabel(timeFilter), timeFilter !== "all", () => setTimeOpen(true))}
             {filterBtn("receipt-outline", invoiceOptions.find((o) => o.value === invoiceFilter)?.label || "", invoiceFilter !== "all", () => setInvoiceDropdownOpen(true))}
             {filterBtn("git-branch-outline", sourceOptions.find((o) => o.value === sourceFilter)?.label || "", sourceFilter !== "all", () => setSourceDropdownOpen(true))}
             {anyFilter ? (
@@ -343,14 +355,6 @@ export default function PaymentsListSection() {
         </TouchableOpacity>
       ) : null}
 
-      <OptionDropdownModal
-        visible={timeOpen}
-        title={t("pay.periodTitle")}
-        options={timeOptions}
-        value={timeFilter}
-        onSelect={(v) => setTimeFilter(v as TimeFilter)}
-        onClose={() => setTimeOpen(false)}
-      />
       <OptionDropdownModal
         visible={invoiceDropdownOpen}
         title={t("pay.selectInvoiceStatus")}

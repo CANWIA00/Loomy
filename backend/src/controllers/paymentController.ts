@@ -227,3 +227,68 @@ export async function updatePaymentStatus(
 
   res.json(toPaymentDto(record));
 }
+
+// ---------------------------------------------------------------------------
+// Alacak takibi: odenmemis servisler yasa gore (servis tarihinden bugune) gruplanir,
+// en cok borclu musteriler listelenir. Alacak donemden bagimsizdir: borc, servis hangi
+// ay yapilmis olursa olsun odenene kadar alacaktir.
+// ---------------------------------------------------------------------------
+
+/** "GG/AA/YYYY" ya da "GG.AA.YYYY"; okunamazsa kaydin olusturulma tarihi */
+function serviceDate(documentDate: string, createdAt: Date): Date {
+  const m = (documentDate || "").trim().match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+  if (m) {
+    const d = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+    if (!isNaN(d.getTime())) return d;
+  }
+  return createdAt;
+}
+
+export const RECEIVABLE_BUCKETS = [
+  { key: "0-30", min: 0, max: 30 },
+  { key: "31-60", min: 31, max: 60 },
+  { key: "60+", min: 61, max: Infinity },
+] as const;
+
+export async function getReceivables(req: AuthRequest, res: Response): Promise<void> {
+  const companyId = req.user!.companyId!;
+  const rows = await prisma.serviceRecord.findMany({
+    where: { companyId, paid: false },
+    select: { id: true, customerName: true, customerId: true, documentDate: true, fee: true, createdAt: true },
+  });
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const buckets = RECEIVABLE_BUCKETS.map((b) => ({ key: b.key, count: 0, amount: 0 }));
+  const byCustomer = new Map<string, { customer: string; customerId: string | null; amount: number; count: number; oldestDays: number }>();
+  let total = 0;
+
+  for (const r of rows) {
+    const amount = parseFloat(r.fee) || 0;
+    const d = serviceDate(r.documentDate, r.createdAt);
+    d.setHours(0, 0, 0, 0);
+    const days = Math.max(0, Math.floor((today.getTime() - d.getTime()) / 86400000));
+    const bi = RECEIVABLE_BUCKETS.findIndex((b) => days >= b.min && days <= b.max);
+    buckets[bi].count += 1;
+    buckets[bi].amount += amount;
+    total += amount;
+
+    const key = r.customerId || `name:${r.customerName.trim().toLocaleLowerCase("tr-TR")}`;
+    const c = byCustomer.get(key) || { customer: r.customerName, customerId: r.customerId, amount: 0, count: 0, oldestDays: 0 };
+    c.amount += amount;
+    c.count += 1;
+    c.oldestDays = Math.max(c.oldestDays, days);
+    byCustomer.set(key, c);
+  }
+
+  const round = (n: number) => Math.round(n * 100) / 100;
+  res.json({
+    total: round(total),
+    count: rows.length,
+    buckets: buckets.map((b) => ({ ...b, amount: round(b.amount) })),
+    topCustomers: Array.from(byCustomer.values())
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, 5)
+      .map((c) => ({ ...c, amount: round(c.amount) })),
+  });
+}
