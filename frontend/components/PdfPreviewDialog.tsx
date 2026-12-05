@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { View, Text, TouchableOpacity, Modal, Platform, ActivityIndicator } from "react-native";
+import { View, Text, TouchableOpacity, Modal, Platform, ActivityIndicator, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { WebView } from "react-native-webview";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -34,6 +34,35 @@ export default function PdfPreviewDialog({ visible, title, html, zoom: pdfZoom, 
   const zoomRef = useRef(50);
   const close = onClose;
   const busy = !!loading || !!error;
+  // Genis ekranda aksiyonlar baslik satirinda; telefonda basparmak hizasinda alt cubukta
+  const { width } = useWindowDimensions();
+  const wide = width >= 768;
+  const noOutline = Platform.OS === "web" ? ({ outlineStyle: "none" } as any) : null;
+
+  /** Indir (paylas varsa ikincil) ve Paylas (ana aksiyon) */
+  const actionButtons = (fill: boolean) => {
+    const h = fill ? "h-11" : "h-9";
+    const primaryStyle = { backgroundColor: colors.primary, opacity: busy ? 0.5 : 1 };
+    const secondaryStyle = { backgroundColor: colors.bgInput, borderColor: colors.border, borderWidth: 1, opacity: busy ? 0.5 : 1 };
+    const btn = (key: string, icon: keyof typeof Ionicons.glyphMap, label: string, onPress: () => void, primary: boolean) => (
+      <TouchableOpacity
+        key={key}
+        className={`${h} px-4 rounded-lg flex-row items-center justify-center ${fill ? "flex-1" : ""}`}
+        style={[primary ? primaryStyle : secondaryStyle, noOutline]}
+        onPress={onPress}
+        disabled={busy}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+      >
+        <Ionicons name={icon} size={16} color={primary ? "white" : colors.text} />
+        <Text className="text-sm font-semibold ml-2" style={{ color: primary ? "white" : colors.text }} numberOfLines={1}>{label}</Text>
+      </TouchableOpacity>
+    );
+    return [
+      btn("download", "download-outline", downloadLabel, onDownload, !onShare),
+      onShare ? btn("share", "share-social-outline", shareLabel || "", onShare, true) : null,
+    ];
+  };
 
   const applyZoom = (next: number) => {
     const z = Math.max(20, Math.min(400, next));
@@ -52,14 +81,18 @@ export default function PdfPreviewDialog({ visible, title, html, zoom: pdfZoom, 
     <Modal visible={visible} animationType="slide" onRequestClose={close}>
       <View className="flex-1" style={{ backgroundColor: colors.bg }}>
         <View style={{ backgroundColor: colors.bgCard, paddingTop: insets.top }}>
-          <View className="flex-row items-center justify-between px-4 py-3 border-b" style={{ borderColor: colors.border }}>
-            <Text className="text-lg font-bold" style={{ color: colors.text }}>{title}</Text>
+          <View className="flex-row items-center px-4 py-3 border-b gap-2" style={{ borderColor: colors.border }}>
+            <Text className="flex-1 text-lg font-bold" style={{ color: colors.text }} numberOfLines={1}>{title}</Text>
+            {wide && actionButtons(false)}
+            {wide && <View style={{ width: 1, height: 24, backgroundColor: colors.border, marginHorizontal: 4 }} />}
             <TouchableOpacity
-              className="h-9 px-4 rounded-lg items-center justify-center"
-              style={{ backgroundColor: colors.bgInput }}
+              className="w-9 h-9 rounded-lg items-center justify-center"
+              style={[{ backgroundColor: colors.bgInput }, noOutline]}
               onPress={close}
+              accessibilityRole="button"
+              accessibilityLabel={t("common.close")}
             >
-              <Text className="text-sm font-medium" style={{ color: colors.text }}>{t("common.close")}</Text>
+              <Ionicons name="close" size={20} color={colors.text} />
             </TouchableOpacity>
           </View>
         </View>
@@ -105,67 +138,34 @@ export default function PdfPreviewDialog({ visible, title, html, zoom: pdfZoom, 
               />
             </View>
           )}
-        </View>
-        <View style={{ backgroundColor: colors.bgCard, paddingBottom: Platform.OS === "web" ? 0 : insets.bottom }}>
-          {/* Alt cubuk: solda yakinlastirma, sagda aksiyonlar. Paylas varsa ana aksiyon odur, indirme ikincil. */}
-          <View className="px-4 py-3 border-t" style={{ borderColor: colors.border }}>
-            <View className="flex-row items-center gap-2 w-full self-center" style={{ maxWidth: 720 }}>
-              <View className="flex-row items-center h-10 rounded-lg" style={{ backgroundColor: colors.bgInput }}>
-                <TouchableOpacity
-                  onPress={() => applyZoom(pdfZoom - 20)}
-                  className="w-9 h-10 items-center justify-center"
-                  accessibilityRole="button"
-                  accessibilityLabel={t("common.zoomOut")}
-                >
+          {!busy && (
+            // Yakinlastirma: onizlemenin uzerinde, altta ortada yuzen kucuk hap
+            <View
+              pointerEvents="box-none"
+              style={{ position: "absolute", left: 0, right: 0, bottom: 16, alignItems: "center", zIndex: 10 }}
+            >
+              <View
+                className="flex-row items-center h-9 rounded-full px-1"
+                style={{ backgroundColor: colors.bgCard, borderColor: colors.border, borderWidth: 1, shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 4 }}
+              >
+                <TouchableOpacity onPress={() => applyZoom(pdfZoom - 20)} className="w-8 h-8 items-center justify-center rounded-full" style={noOutline} accessibilityRole="button" accessibilityLabel={t("common.zoomOut")}>
                   <Ionicons name="remove" size={16} color={colors.textSecondary} />
                 </TouchableOpacity>
-                <Text className="text-xs font-semibold text-center" style={{ color: colors.text, minWidth: 40 }}>%{pdfZoom}</Text>
-                <TouchableOpacity
-                  onPress={() => applyZoom(pdfZoom + 20)}
-                  className="w-9 h-10 items-center justify-center"
-                  accessibilityRole="button"
-                  accessibilityLabel={t("common.zoomIn")}
-                >
+                <Text className="text-xs font-semibold text-center" style={{ color: colors.text, minWidth: 44 }}>%{pdfZoom}</Text>
+                <TouchableOpacity onPress={() => applyZoom(pdfZoom + 20)} className="w-8 h-8 items-center justify-center rounded-full" style={noOutline} accessibilityRole="button" accessibilityLabel={t("common.zoomIn")}>
                   <Ionicons name="add" size={16} color={colors.textSecondary} />
                 </TouchableOpacity>
               </View>
-
-              <View className="flex-1" />
-
-              <TouchableOpacity
-                className={`h-10 px-4 rounded-lg flex-row items-center justify-center ${onShare ? "" : "flex-1"}`}
-                style={
-                  onShare
-                    ? { backgroundColor: colors.bgInput, borderColor: colors.border, borderWidth: 1, opacity: busy ? 0.5 : 1 }
-                    : { backgroundColor: colors.primary, opacity: busy ? 0.5 : 1, maxWidth: 260 }
-                }
-                onPress={onDownload}
-                disabled={busy}
-                accessibilityRole="button"
-                accessibilityLabel={downloadLabel}
-              >
-                <Ionicons name="download-outline" size={16} color={onShare ? colors.text : "white"} />
-                <Text className="text-sm font-semibold ml-1.5" style={{ color: onShare ? colors.text : "white" }} numberOfLines={1}>
-                  {downloadLabel}
-                </Text>
-              </TouchableOpacity>
-
-              {onShare && (
-                <TouchableOpacity
-                  className="flex-1 h-10 px-4 rounded-lg flex-row items-center justify-center"
-                  style={{ backgroundColor: colors.primary, opacity: busy ? 0.5 : 1, maxWidth: 260 }}
-                  onPress={onShare}
-                  disabled={busy}
-                  accessibilityRole="button"
-                  accessibilityLabel={shareLabel}
-                >
-                  <Ionicons name="share-social-outline" size={16} color="white" />
-                  <Text className="text-sm font-semibold ml-1.5" style={{ color: "white" }} numberOfLines={1}>{shareLabel}</Text>
-                </TouchableOpacity>
-              )}
+            </View>
+          )}
+        </View>
+        {!wide && (
+          <View style={{ backgroundColor: colors.bgCard, paddingBottom: Platform.OS === "web" ? 0 : insets.bottom }}>
+            <View className="flex-row gap-3 px-4 py-3 border-t" style={{ borderColor: colors.border }}>
+              {actionButtons(true)}
             </View>
           </View>
-        </View>
+        )}
       </View>
     </Modal>
   );
