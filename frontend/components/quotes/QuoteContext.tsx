@@ -15,7 +15,7 @@ import { customerApi, Customer } from "../../apiclient/customers";
 import { useLanguage } from "../../contexts/LanguageContext";
 import { useAuth } from "../../contexts/AuthContext";
 import { useCurrency } from "../../contexts/CurrencyContext";
-import { freshQuoteForm, todayDateInput, emptyLine, parseNumericInput, initialNewCustomerForm, type QuoteFormData, type QuotePdfData, type QuotePdfKind, type QuoteFilter, type NewCustomerFormData, validateQuoteForm, hasQuoteErrors, NO_QUOTE_ERRORS, type QuoteValidation } from "./types";
+import { freshQuoteForm, todayDateInput, emptyLine, parseNumericInput, initialNewCustomerForm, type QuoteFormData, type QuotePdfData, type QuotePdfKind, type QuoteFilter, type NewCustomerFormData, validateQuoteForm, hasQuoteErrors, isValidTaxNo, NO_QUOTE_ERRORS, type QuoteValidation } from "./types";
 
 interface DeleteAlertState {
   visible: boolean;
@@ -100,6 +100,8 @@ interface QuoteContextValue {
   /** Onizlemedeki belgenin turu (pencere basligi icin) */
   pdfPreviewKind: QuotePdfKind;
   handleEdit: (record: QuoteRecord) => void;
+  /** Proforma icin vergi no eksik: teklifi duzenlemeye acar, vergi no alani kirmizi ve gorunur */
+  editForProforma: (record: QuoteRecord) => void;
   handleDuplicate: (record: QuoteRecord) => void;
   deleteAlert: DeleteAlertState;
   setDeleteAlert: (v: DeleteAlertState) => void;
@@ -239,6 +241,9 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
     setForm((prev) => ({ ...prev, [key]: value }));
     if (key === "customerName" && value.trim()) {
       setRequiredErrors((prev) => (prev.customerName ? { ...prev, customerName: false } : prev));
+    }
+    if (key === "taxNo" && isValidTaxNo(value)) {
+      setRequiredErrors((prev) => (prev.taxNo ? { ...prev, taxNo: null } : prev));
     }
     if (key === "documentDate" || key === "validUntil") {
       // Tarih hatalari iki alana birden bagli (gecerlilik >= belge tarihi); sadece tarihleri yeniden degerlendir.
@@ -432,6 +437,13 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
     setShowForm(true);
     setRequiredErrors({ ...NO_REQUIRED_ERRORS });
     scrollToForm();
+  };
+
+  const editForProforma = (record: QuoteRecord) => {
+    handleEdit(record);
+    setRequiredErrors({ ...NO_REQUIRED_ERRORS, taxNo: "required" });
+    // Form vergi no alanina kayar (telefonda katli musteri detaylari da acilir)
+    setErrorScrollNonce((n) => n + 1);
   };
 
   const handleDuplicate = (record: QuoteRecord) => {
@@ -881,6 +893,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
     setProformaMissingTax,
     pdfPreviewKind: pdfPreviewData?.kind || "quote",
     handleEdit,
+    editForProforma,
     handleDuplicate,
     deleteAlert,
     setDeleteAlert,
