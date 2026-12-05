@@ -31,6 +31,9 @@ export interface QuoteRecord {
   website: string;
   adres: string;
   subscriberNo: string;
+  /** Musterinin vergi no (VKN/TCKN) ve dairesi; opsiyonel, proforma icin vergi no gerekir */
+  taxNo?: string;
+  taxOffice?: string;
   notlar: string;
   lines: QuoteLine[];
   validUntil: string;
@@ -61,6 +64,8 @@ interface QuoteRecordBackend {
   website?: string;
   address?: string;
   subscriberNo?: string;
+  taxNo?: string | null;
+  taxOffice?: string | null;
   notes?: string;
   lines: string;
   validUntil?: string;
@@ -90,6 +95,8 @@ function toFrontend(b: QuoteRecordBackend): QuoteRecord {
     website: b.website || "",
     adres: b.address || "",
     subscriberNo: b.subscriberNo || "",
+    taxNo: b.taxNo || "",
+    taxOffice: b.taxOffice || "",
     notlar: b.notes || "",
     lines,
     validUntil: b.validUntil || "",
@@ -112,6 +119,8 @@ function toBackend(f: Partial<QuoteRecord>): Record<string, any> {
   if (f.website !== undefined) data.website = f.website;
   if (f.adres !== undefined) data.address = f.adres;
   if (f.subscriberNo !== undefined) data.subscriberNo = f.subscriberNo;
+  if (f.taxNo !== undefined) data.taxNo = f.taxNo;
+  if (f.taxOffice !== undefined) data.taxOffice = f.taxOffice;
   if (f.notlar !== undefined) data.notes = f.notlar;
   if (f.lines !== undefined) data.lines = f.lines;
   if (f.validUntil !== undefined) data.validUntil = f.validUntil;

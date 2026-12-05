@@ -100,6 +100,9 @@ function QuotesScreenInner() {
     resultAlert,
     setResultAlert,
     scrollRef,
+    proformaMissingTax,
+    setProformaMissingTax,
+    handleEdit,
   } = useQuotes();
   const [discardAlert, setDiscardAlert] = useState(false);
 
@@ -197,6 +200,19 @@ function QuotesScreenInner() {
         title={resultAlert.title}
         message={resultAlert.message}
         onClose={() => setResultAlert({ visible: false, type: "success", title: "", message: "" })}
+      />
+
+      {/* Proforma icin musterinin vergi no'su gerekir; yoksa teklif duzenlemeye yonlendirilir */}
+      <CustomAlert
+        visible={!!proformaMissingTax}
+        type="confirm"
+        title={t("qot.proformaTaxMissingTitle")}
+        message={t("qot.proformaTaxMissing", { name: proformaMissingTax?.customer || "" })}
+        onClose={() => setProformaMissingTax(null)}
+        onConfirm={() => {
+          if (proformaMissingTax) handleEdit(proformaMissingTax);
+        }}
+        confirmText={t("qot.proformaEditQuote")}
       />
 
       <QuotePdfPreviewModal />

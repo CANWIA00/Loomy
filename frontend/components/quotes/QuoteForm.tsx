@@ -162,7 +162,7 @@ export default function QuoteForm({ variant = "card" }: QuoteFormProps) {
   const [customerDetailsOpen, setCustomerDetailsOpen] = useState(false);
   const collapsibleCustomer = !isDesktop;
   const showCustomerDetails = !collapsibleCustomer || customerDetailsOpen;
-  const filledCustomerDetails = [form.phone, form.contactPerson, form.subscriberNo, form.email, form.address, form.fax, form.website]
+  const filledCustomerDetails = [form.phone, form.contactPerson, form.subscriberNo, form.taxNo, form.taxOffice, form.email, form.address, form.fax, form.website]
     .filter((v) => (v || "").trim()).length;
 
   const dateErrorText = (e: QuoteDateError) =>
@@ -181,7 +181,9 @@ export default function QuoteForm({ variant = "card" }: QuoteFormProps) {
   const linesSectionYRef = useRef(0);
   useEffect(() => {
     if (!errorScrollNonce) return;
-    const sectionY = requiredErrors.customerName
+    // Vergi no hatasi katlanmis musteri detaylarinda kalmasin
+    if (requiredErrors.taxNo) setCustomerDetailsOpen(true);
+    const sectionY = requiredErrors.customerName || requiredErrors.taxNo
       ? customerSectionYRef.current
       : requiredErrors.documentDate || requiredErrors.validUntil
         ? datesSectionYRef.current
@@ -444,6 +446,36 @@ export default function QuoteForm({ variant = "card" }: QuoteFormProps) {
               placeholderTextColor={colors.textMuted}
               value={form.subscriberNo}
               onChangeText={(v) => updateForm("subscriberNo", v)}
+            />
+          </View>
+
+          {/* Vergi bilgisi opsiyonel; musteri secilince kayittan gelir. Proforma icin vergi no gerekir. */}
+          <View style={cell(1, 1, 1)}>
+            <FieldLabel>{t("qot.taxNo")}</FieldLabel>
+            <TextInput
+              className="w-full h-10 border rounded-lg px-3 text-sm"
+              style={{ backgroundColor: colors.bg, borderColor: requiredErrors.taxNo ? colors.danger : colors.border, color: colors.text }}
+              placeholder={t("qot.taxNoPlaceholder")}
+              placeholderTextColor={colors.textMuted}
+              keyboardType="number-pad"
+              maxLength={11}
+              value={form.taxNo}
+              onChangeText={(v) => updateForm("taxNo", v.replace(/\D/g, ""))}
+            />
+            {requiredErrors.taxNo && (
+              <Text className="text-[10px] mt-1" style={{ color: colors.danger }}>{t("qot.errTaxNoField")}</Text>
+            )}
+          </View>
+
+          <View style={cell(1, 1, 1)}>
+            <FieldLabel>{t("qot.taxOffice")}</FieldLabel>
+            <TextInput
+              className="w-full h-10 border rounded-lg px-3 text-sm"
+              style={{ backgroundColor: colors.bg, borderColor: colors.border, color: colors.text }}
+              placeholder={t("qot.taxOfficePlaceholder")}
+              placeholderTextColor={colors.textMuted}
+              value={form.taxOffice}
+              onChangeText={(v) => updateForm("taxOffice", v)}
             />
           </View>
 

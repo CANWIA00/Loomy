@@ -152,6 +152,8 @@ export function quotePdfData(record: QuoteRecord, c: PdfCompany, currentRates: a
     website: record.website,
     address: record.adres,
     subscriberNo: record.subscriberNo,
+    taxNo: record.taxNo || "",
+    taxOffice: record.taxOffice || "",
     notes: record.notlar,
     lines: record.lines || [],
     ...companyFields(c),

@@ -51,6 +51,13 @@ export const quoteBodySchema = z
     lines: z
       .array(quoteLineSchema, { invalid_type_error: "En az bir ürün satırı zorunludur." })
       .min(1, "En az bir ürün satırı zorunludur."),
+    // Opsiyonel; doluysa VKN 10 / TCKN 11 hane
+    taxNo: z
+      .string({ invalid_type_error: "Geçersiz vergi no." })
+      .max(20, "Vergi no çok uzun.")
+      .nullish()
+      .refine((v) => !v || !v.trim() || /^\d{10,11}$/.test(v.trim()), "Vergi no 10, TC kimlik no 11 haneli olmalı."),
+    taxOffice: z.string({ invalid_type_error: "Geçersiz vergi dairesi." }).max(100, "Vergi dairesi çok uzun.").nullish(),
   })
   .passthrough()
   .superRefine((body, ctx) => {

@@ -258,6 +258,9 @@ model QuoteRecord {
   website       String?
   address       String?
   subscriberNo  String?
+  // Musterinin vergi bilgisi (opsiyonel; proforma icin vergi no gerekir)
+  taxNo         String?
+  taxOffice     String?
   notes         String?
   lines         String   @default("[]") // JSON string: [{name, details, quantity, unitPrice, currency, unit}]
   validUntil    String?
