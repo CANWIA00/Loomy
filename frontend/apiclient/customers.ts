@@ -11,6 +11,9 @@ export interface Customer {
   website?: string;
   contactPerson: string;
   contactPhone: string;
+  /** VKN (10) ya da TCKN (11) */
+  taxNo?: string | null;
+  taxOffice?: string | null;
 }
 
 export interface CustomerRelatedCounts {

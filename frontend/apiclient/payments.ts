@@ -64,6 +64,39 @@ export interface PaymentPageResponse {
   size: number;
 }
 
+/** GIB portalinda elle fatura kesmek icin hazir bilgi (uygulama fatura kesmez) */
+export interface InvoiceDraftLine {
+  name: string;
+  quantity: number;
+  unit: string;
+  unitPrice: number;
+  vatRate: number;
+  net: number;
+  vat: number;
+  gross: number;
+}
+export type InvoiceDraftWarning =
+  | "noTaxNo" | "badTaxNo" | "noTaxOffice" | "noAddress" | "noCustomerCard"
+  | "multiCustomer" | "mixedCurrency" | "summaryLine" | "zeroAmount";
+export interface InvoiceDraft {
+  buyer: {
+    customerId: string | null;
+    name: string;
+    taxNo: string;
+    taxIdKind: "vkn" | "tckn" | null;
+    taxOffice: string;
+    address: string;
+    email: string;
+    phone: string;
+  };
+  currency: string;
+  lines: InvoiceDraftLine[];
+  totals: { net: number; vat: number; gross: number };
+  note: string;
+  serviceIds: number[];
+  warnings: InvoiceDraftWarning[];
+}
+
 export const paymentApi = {
   getAll: (page: number = 0, size: number = 50, filter?: CustomerListFilter) =>
     apiClient.get<PaymentPageResponse>("/payments", { params: { page, size, ...filter } }),
@@ -80,4 +113,7 @@ export const paymentApi = {
   /** Secilen servisleri tek fatura no/tarihiyle faturalandi isaretler */
   bulkInvoice: (ids: number[], invoiceNo: string, invoiceDate: string) =>
     apiClient.put<PaymentRecord[]>("/payments/invoice", { ids, invoiceNo, invoiceDate }),
+
+  /** GIB portali icin alici, kalem ve tutarlar (fatura kesmez) */
+  getInvoiceDraft: (ids: number[]) => apiClient.post<InvoiceDraft>("/payments/invoice-draft", { ids }),
 };

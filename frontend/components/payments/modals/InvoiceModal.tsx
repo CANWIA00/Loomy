@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../../contexts/ThemeContext";
 import { useLanguage } from "../../../contexts/LanguageContext";
 import { usePayments } from "../PaymentsContext";
+import InvoiceDraftView from "./InvoiceDraftView";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const todayTr = () => {
@@ -34,6 +35,8 @@ export default function InvoiceModal() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [confirmRevert, setConfirmRevert] = useState(false);
+  // form: fatura no/tarih | draft: GIB portali icin hazir bilgi
+  const [mode, setMode] = useState<"form" | "draft">("form");
 
   useEffect(() => {
     if (!invoiceTarget) return;
@@ -42,6 +45,7 @@ export default function InvoiceModal() {
     setError("");
     setSaving(false);
     setConfirmRevert(false);
+    setMode("form");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invoiceTarget]);
 
@@ -61,7 +65,11 @@ export default function InvoiceModal() {
   return (
     <Modal visible={!!invoiceTarget} transparent animationType="fade" onRequestClose={closeInvoice}>
       <TouchableOpacity className="flex-1 justify-center items-center bg-black/55 px-4" activeOpacity={1} onPress={closeInvoice}>
-        <TouchableOpacity activeOpacity={1} className="w-full max-w-md rounded-2xl p-5" style={{ backgroundColor: colors.bgCard }}>
+        <TouchableOpacity activeOpacity={1} className={`w-full ${mode === "draft" ? "max-w-2xl" : "max-w-md"} rounded-2xl p-5`} style={{ backgroundColor: colors.bgCard, maxHeight: "92%" }}>
+          {mode === "draft" ? (
+            <InvoiceDraftView ids={list.map((r) => r.id)} onBack={() => setMode("form")} onClose={closeInvoice} onDone={() => setMode("form")} />
+          ) : (
+          <>
           <View className="flex-row items-center mb-3">
             <View className="w-9 h-9 rounded-xl items-center justify-center" style={{ backgroundColor: colors.primary + "1F" }}>
               <Ionicons name="receipt-outline" size={18} color={colors.primary} />
@@ -90,6 +98,23 @@ export default function InvoiceModal() {
             )}
             <Text className="text-sm font-bold mt-1.5" style={{ color: colors.text }}>{formatAmount(total)}</Text>
           </View>
+
+          {/* 1. adim: faturayi GIB portalinda kesmek icin hazir bilgi */}
+          {!already ? (
+            <TouchableOpacity
+              className="flex-row items-center rounded-xl px-3 py-3 mb-4"
+              style={{ borderWidth: 1, borderColor: colors.primary + "55", backgroundColor: colors.primary + "0D" }}
+              onPress={() => setMode("draft")}
+              accessibilityRole="button"
+            >
+              <Ionicons name="document-text-outline" size={18} color={colors.primary} />
+              <View className="flex-1 ml-2.5">
+                <Text className="text-sm font-semibold" style={{ color: colors.primary }}>{t("pay.draftOpen")}</Text>
+                <Text className="text-[11px] mt-0.5" style={{ color: colors.textSecondary }}>{t("pay.draftOpenSub")}</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color={colors.primary} />
+            </TouchableOpacity>
+          ) : null}
 
           <Text className="text-xs font-semibold mb-1" style={{ color: colors.textSecondary }}>{t("pay.invNo")}</Text>
           <TextInput
@@ -164,6 +189,8 @@ export default function InvoiceModal() {
               </TouchableOpacity>
             )
           ) : null}
+          </>
+          )}
         </TouchableOpacity>
       </TouchableOpacity>
     </Modal>

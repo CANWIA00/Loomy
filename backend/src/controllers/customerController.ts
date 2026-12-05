@@ -76,7 +76,7 @@ export async function getAllCustomersSimple(
   const customers = await prisma.customer.findMany({
     where: { companyId },
     orderBy: { companyName: "asc" },
-    select: { id: true, companyName: true, subscriberNo: true, contactPerson: true, phone: true, contactPhone: true, fax: true, website: true, address: true, email: true },
+    select: { id: true, companyName: true, subscriberNo: true, contactPerson: true, phone: true, contactPhone: true, fax: true, website: true, address: true, email: true, taxNo: true, taxOffice: true },
     ...(limit > 0 ? { take: limit } : {}),
   });
   res.json(customers);
@@ -115,6 +115,8 @@ export async function createCustomer(
     website,
     contactPerson,
     contactPhone,
+    taxNo,
+    taxOffice,
   } = req.body;
   const companyId = req.user!.companyId!;
 
@@ -134,6 +136,8 @@ export async function createCustomer(
       website: website?.trim() || null,
       contactPerson: contactPerson?.trim() || null,
       contactPhone: contactPhone?.trim() || null,
+      taxNo: taxNo?.trim() || null,
+      taxOffice: taxOffice?.trim() || null,
       companyId,
     },
   });
@@ -157,6 +161,8 @@ export async function updateCustomer(
     website,
     contactPerson,
     contactPhone,
+    taxNo,
+    taxOffice,
   } = req.body;
 
   const existing = await prisma.customer.findFirst({
@@ -180,6 +186,8 @@ export async function updateCustomer(
       website: website?.trim() ?? existing.website,
       contactPerson: contactPerson?.trim() ?? existing.contactPerson,
       contactPhone: contactPhone?.trim() ?? existing.contactPhone,
+      taxNo: taxNo == null ? existing.taxNo : taxNo.trim() || null,
+      taxOffice: taxOffice == null ? existing.taxOffice : taxOffice.trim() || null,
     },
   });
 

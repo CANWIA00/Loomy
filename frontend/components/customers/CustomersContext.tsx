@@ -32,6 +32,10 @@ interface CustomersContextValue {
   setNewContact: (v: string) => void;
   newContactPhone: string;
   setNewContactPhone: (v: string) => void;
+  newTaxNo: string;
+  setNewTaxNo: (v: string) => void;
+  newTaxOffice: string;
+  setNewTaxOffice: (v: string) => void;
   newFax: string;
   setNewFax: (v: string) => void;
   newWebsite: string;
@@ -75,6 +79,8 @@ export function CustomersProvider({ children }: { children: ReactNode }) {
   const [newPhone, setNewPhone] = useState("");
   const [newContact, setNewContact] = useState("");
   const [newContactPhone, setNewContactPhone] = useState("");
+  const [newTaxNo, setNewTaxNo] = useState("");
+  const [newTaxOffice, setNewTaxOffice] = useState("");
   const [newFax, setNewFax] = useState("");
   const [newWebsite, setNewWebsite] = useState("");
   const [search, setSearch] = useState("");
@@ -156,6 +162,8 @@ export function CustomersProvider({ children }: { children: ReactNode }) {
     setNewPhone("");
     setNewContact("");
     setNewContactPhone("");
+    setNewTaxNo("");
+    setNewTaxOffice("");
     setNewFax("");
     setNewWebsite("");
     setEditingCustomer(null);
@@ -164,6 +172,10 @@ export function CustomersProvider({ children }: { children: ReactNode }) {
   async function handleSave() {
     if (!newCompany.trim()) {
       showAlert("error", t("common.error"), t("cst.errorRequired"));
+      return;
+    }
+    if (newTaxNo.trim() && !/^\d{10,11}$/.test(newTaxNo.trim())) {
+      showAlert("error", t("common.error"), t("cst.errorTaxNo"));
       return;
     }
 
@@ -175,6 +187,8 @@ export function CustomersProvider({ children }: { children: ReactNode }) {
       phone: newPhone.trim(),
       contactPerson: newContact.trim(),
       contactPhone: newContactPhone.trim(),
+      taxNo: newTaxNo.trim(),
+      taxOffice: newTaxOffice.trim(),
       fax: newFax.trim(),
       website: newWebsite.trim(),
     };
@@ -226,6 +240,8 @@ export function CustomersProvider({ children }: { children: ReactNode }) {
       setNewPhone(c.phone ?? "");
       setNewContact(c.contactPerson ?? "");
       setNewContactPhone(c.contactPhone ?? "");
+      setNewTaxNo(c.taxNo ?? "");
+      setNewTaxOffice(c.taxOffice ?? "");
       setNewFax(c.fax ?? "");
       setNewWebsite(c.website ?? "");
       setFormOpen(true);
@@ -262,6 +278,10 @@ export function CustomersProvider({ children }: { children: ReactNode }) {
     setNewContact,
     newContactPhone,
     setNewContactPhone,
+    newTaxNo,
+    setNewTaxNo,
+    newTaxOffice,
+    setNewTaxOffice,
     newFax,
     setNewFax,
     newWebsite,

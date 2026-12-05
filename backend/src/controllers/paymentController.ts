@@ -9,6 +9,7 @@ import {
 } from "../services/monthlySummaries";
 import { parsePagination } from "../utils/pagination";
 import { customerWhere } from "../utils/customerFilter";
+import { buildInvoiceDraft } from "../services/invoiceDraft";
 
 // Odemenin kaynagi: servis formu -> (varsa) plan -> (varsa) teklif zinciri.
 const PAYMENT_SELECT = {
@@ -302,6 +303,46 @@ export async function bulkInvoice(req: AuthRequest, res: Response): Promise<void
   });
   const rows = await prisma.serviceRecord.findMany({ where: { id: { in: list }, companyId }, select: PAYMENT_SELECT });
   res.json(rows.map(toPaymentDto));
+}
+
+/**
+ * GIB portalinda elle fatura kesmek icin hazir bilgi (alici, kalemler, tutarlar).
+ * Uygulama fatura kesmez. Tek servis ya da ayni musterinin birden cok servisi.
+ */
+export async function getInvoiceDraft(req: AuthRequest, res: Response): Promise<void> {
+  const companyId = req.user!.companyId!;
+  const { ids } = req.body || {};
+  const list: number[] = Array.isArray(ids) ? ids.map((x: unknown) => Number(x)).filter((x: number) => Number.isInteger(x) && x > 0) : [];
+  if (!list.length || list.length > 200) {
+    res.status(400).json({ message: "Fatura için 1-200 servis seçin." });
+    return;
+  }
+  const services = await prisma.serviceRecord.findMany({
+    where: { id: { in: list }, companyId },
+    orderBy: [{ docNo: "asc" }],
+    select: {
+      id: true, docNo: true, documentDate: true, customerName: true, customerId: true, serviceType: true, templateName: true,
+      address: true, phone: true, fee: true, feeCurrency: true, labor: true, laborCurrency: true, kdvRate: true,
+      productsMode: true, usedProducts: true, services: true,
+    },
+  });
+  if (!services.length) {
+    res.status(404).json({ message: "Servis kaydı bulunamadı." });
+    return;
+  }
+  // Musteri karti: servise bagli kart, yoksa ayni adli kart
+  const first = services[0];
+  const customerSelect = { id: true, companyName: true, taxNo: true, taxOffice: true, address: true, email: true, phone: true };
+  let customer = first.customerId
+    ? await prisma.customer.findFirst({ where: { id: first.customerId, companyId }, select: customerSelect })
+    : null;
+  if (!customer) {
+    customer = await prisma.customer.findFirst({
+      where: { companyId, companyName: { equals: first.customerName.trim(), mode: "insensitive" } },
+      select: customerSelect,
+    });
+  }
+  res.json(buildInvoiceDraft(services, customer));
 }
 
 // ---------------------------------------------------------------------------

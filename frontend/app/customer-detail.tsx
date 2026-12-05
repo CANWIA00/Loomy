@@ -940,6 +940,9 @@ export default function CustomerDetailScreen() {
                         {customer.subscriberNo ? (
                           <DetailRow icon="card-outline" label={t("cst.subscriberNo")} value={customer.subscriberNo} />
                         ) : null}
+                        {customer.taxNo ? (
+                          <DetailRow icon="document-text-outline" label={t("cst.taxNo")} value={[customer.taxNo, customer.taxOffice].filter(Boolean).join(" · ")} />
+                        ) : null}
                         {customer.email ? (<DetailRow icon="mail-outline" label={t("cst.email")} value={customer.email} />) : null}
                         {customer.website ? (<DetailRow icon="globe-outline" label={t("cst.website")} value={customer.website} />) : null}
                         {customer.address ? (<DetailRow icon="location-outline" label={t("cst.address")} value={customer.address} />) : null}
