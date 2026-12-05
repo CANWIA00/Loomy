@@ -1,6 +1,7 @@
 import {
   getPayments,
   getPaymentSummary,
+  getReceivables,
   updatePaymentStatus,
 } from "../controllers/paymentController";
 import prisma from "../prisma";
@@ -317,6 +318,50 @@ describe("payment controller", () => {
       );
 
       expect(prisma.financeRecomputeJob.upsert).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("getReceivables", () => {
+    const ago = (days: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() - days);
+      return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+    };
+
+    it("odenmemis servisleri yasa gore gruplar, musteri bazinda toplar", async () => {
+      (prisma.serviceRecord.findMany as jest.Mock).mockResolvedValue([
+        { id: 1, customerName: "Acme", customerId: "c-a", documentDate: ago(5), fee: "100", createdAt: new Date() },
+        { id: 2, customerName: "Acme", customerId: "c-a", documentDate: ago(45), fee: "200.5", createdAt: new Date() },
+        { id: 3, customerName: "Beta", customerId: null, documentDate: ago(90), fee: "1000", createdAt: new Date() },
+        { id: 4, customerName: "beta ", customerId: null, documentDate: ago(30), fee: "50", createdAt: new Date() },
+        // tarihi okunamayan kayit: olusturulma tarihi kullanilir (bugun -> 0-30)
+        { id: 5, customerName: "Gamma", customerId: "c-g", documentDate: "gecersiz", fee: "10", createdAt: new Date() },
+      ]);
+      const res = mockRes();
+      await getReceivables(mockReq(), res);
+
+      expect(prisma.serviceRecord.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { companyId: "c1", paid: false } }));
+      const body = (res.json as jest.Mock).mock.calls[0][0];
+      expect(body.total).toBe(1360.5);
+      expect(body.count).toBe(5);
+      expect(body.buckets).toEqual([
+        { key: "0-30", count: 3, amount: 160 },
+        { key: "31-60", count: 1, amount: 200.5 },
+        { key: "60+", count: 1, amount: 1000 },
+      ]);
+      // Beta (isimle eslesen iki kayit) en ustte
+      expect(body.topCustomers[0]).toEqual({ customer: "Beta", customerId: null, amount: 1050, count: 2, oldestDays: 90 });
+      expect(body.topCustomers[1]).toMatchObject({ customerId: "c-a", amount: 300.5, count: 2, oldestDays: 45 });
+    });
+
+    it("alacak yoksa sifir doner", async () => {
+      (prisma.serviceRecord.findMany as jest.Mock).mockResolvedValue([]);
+      const res = mockRes();
+      await getReceivables(mockReq(), res);
+      const body = (res.json as jest.Mock).mock.calls[0][0];
+      expect(body.total).toBe(0);
+      expect(body.topCustomers).toEqual([]);
+      expect(body.buckets.map((b: any) => b.count)).toEqual([0, 0, 0]);
     });
   });
 });

@@ -43,6 +43,14 @@ export interface PaymentSummary {
   totalCount: number;
 }
 
+/** Alacak takibi: odenmemis servisler yasa gore (donemden bagimsiz) */
+export interface Receivables {
+  total: number;
+  count: number;
+  buckets: { key: "0-30" | "31-60" | "60+"; count: number; amount: number }[];
+  topCustomers: { customer: string; customerId: string | null; amount: number; count: number; oldestDays: number }[];
+}
+
 export interface PaymentPageResponse {
   content: PaymentRecord[];
   totalElements: number;
@@ -57,6 +65,9 @@ export const paymentApi = {
 
   getSummary: () =>
     apiClient.get<PaymentSummary>("/payments/summary"),
+
+  getReceivables: () =>
+    apiClient.get<Receivables>("/payments/receivables"),
 
   updateStatus: (id: number, status: { paid?: boolean; invoiced?: boolean }) =>
     apiClient.put<PaymentRecord>(`/payments/${id}/status`, status),
