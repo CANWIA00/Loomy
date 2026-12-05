@@ -4,13 +4,15 @@ import prisma from "../prisma";
 import { verifyToken } from "../services/jwt";
 
 jest.mock("../services/jwt");
-jest.mock("../prisma", () => ({
-  __esModule: true,
-  default: {
+jest.mock("../prisma", () => {
+  const m: any = {
     user: { findUnique: jest.fn() },
     quoteRecord: { create: jest.fn(), findFirst: jest.fn(), update: jest.fn() },
-  },
-}));
+    $queryRaw: jest.fn(async () => [{ value: 1 }]),
+  };
+  m.$transaction = jest.fn((arg: any) => (typeof arg === "function" ? arg(m) : Promise.all(arg)));
+  return { __esModule: true, default: m };
+});
 
 const valid = {
   customerName: "Acme",

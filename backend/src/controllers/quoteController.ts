@@ -1,4 +1,5 @@
 import { Response } from "express";
+import { nextDocNo } from "../utils/docCounter";
 import prisma from "../prisma";
 import { syncQuoteJob } from "../services/quoteJobs";
 import { AuthRequest } from "../middleware/auth";
@@ -49,8 +50,10 @@ export async function createQuoteRecord(
     return;
   }
 
-  const record = await prisma.quoteRecord.create({
+  // Numara ve kayit ayni islemde: kayit basarisiz olursa numara harcanmaz
+  const record = await prisma.$transaction(async (tx) => tx.quoteRecord.create({
     data: {
+      docNo: await nextDocNo(tx, companyId, "quote"),
       title: title || null,
       documentDate: documentDate || new Date().toLocaleDateString("tr-TR"),
       customerName: customerName.trim(),
@@ -68,7 +71,7 @@ export async function createQuoteRecord(
       tryRates: tryRates ?? null,
       companyId,
     },
-  });
+  }));
 
   res.status(201).json(record);
 }

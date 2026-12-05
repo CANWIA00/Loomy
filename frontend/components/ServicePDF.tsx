@@ -508,7 +508,7 @@ export function generateServicePDFHtml(data: any, t: (key: string, params?: Reco
     <div class="header">
       <div class="logo-area">${data.companyLogo ? `<img src="${data.companyLogo}" onerror="this.style.display='none'" style="display:block;max-height:60px;max-width:200px;object-fit:contain;" />` : ''}</div>
       <div class="title">${t("pdf.title")}</div>
-      <div class="date-area">${t("pdf.date")} ${escapeHtml(data.documentDate) || ''}</div>
+      <div class="date-area">${data.docNo ? `${t("doc.no")}: ${t("doc.servicePrefix")}-${data.docNo}<br/>` : ''}${t("pdf.date")} ${escapeHtml(data.documentDate) || ''}</div>
     </div>
 
     <div class="two-column">

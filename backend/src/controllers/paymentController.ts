@@ -21,12 +21,13 @@ const PAYMENT_SELECT = {
   paid: true,
   invoiced: true,
   templateName: true,
+  docNo: true,
   appointment: {
     select: {
       id: true,
       date: true,
       teamName: true,
-      quote: { select: { id: true, title: true, documentDate: true, lines: true, tryRates: true } },
+      quote: { select: { id: true, docNo: true, title: true, documentDate: true, lines: true, tryRates: true } },
     },
   },
 } as const;
@@ -76,11 +77,12 @@ type PaymentRow = {
   paid: boolean;
   invoiced: boolean;
   templateName?: string | null;
+  docNo?: number;
   appointment: {
     id: number;
     date: string;
     teamName: string;
-    quote: { id: number; title: string | null; documentDate: string; lines: string; tryRates: string | null } | null;
+    quote: { id: number; docNo?: number; title: string | null; documentDate: string; lines: string; tryRates: string | null } | null;
   } | null;
 };
 
@@ -98,6 +100,8 @@ function toPaymentDto(record: PaymentRow) {
     invoiced: record.invoiced,
     // Servis listesinde kayit sablon adiyla gorunur; odemeyi orada bulmak icin
     templateName: record.templateName || null,
+    // Firma ici servis numarasi (S-12)
+    docNo: record.docNo ?? null,
     // quote: tekliften (plan uzerinden) | plan: teklifsiz plan / elle eklenen servis | direct: servis ekranindan dogrudan
     source: {
       kind: quote ? "quote" : job ? "plan" : "direct",
@@ -105,6 +109,7 @@ function toPaymentDto(record: PaymentRow) {
       jobDate: job?.date || null,
       team: job?.teamName || null,
       quoteId: quote?.id ?? null,
+      quoteDocNo: quote?.docNo ?? null,
       quoteTitle: quote?.title || null,
       quoteDate: quote?.documentDate || null,
       quoteTotal: quote ? quoteTotalTry(quote.lines, quote.tryRates) : null,

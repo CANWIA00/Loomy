@@ -5,6 +5,7 @@ import type { PaymentRecord } from "../../apiclient/payments";
 import { useTheme } from "../../contexts/ThemeContext";
 import { useLanguage } from "../../contexts/LanguageContext";
 import { formatIsoDate } from "../../utils/date";
+import { serviceNo, quoteNo } from "../../utils/docNo";
 import PdfPreviewDialog from "../PdfPreviewDialog";
 import { useDocPreview } from "./useDocPreview";
 import { usePayments } from "./PaymentsContext";
@@ -111,7 +112,7 @@ export default function PaymentsListSection() {
   const serviceLink = (s: PaymentRecord) =>
     docLink(
       "construct-outline",
-      [s.templateName, s.serviceType || t("pay.serviceReport")].filter(Boolean).join(" · "),
+      [s.docNo != null ? serviceNo(s.docNo, t) : null, s.templateName, s.serviceType || t("pay.serviceReport")].filter(Boolean).join(" · "),
       "",
       () => doc.openService(s.id),
       "svc"
@@ -125,7 +126,7 @@ export default function PaymentsListSection() {
     if (src.kind === "quote" && src.quoteId) {
       return docLink(
         "document-text-outline",
-        `${t("pay.lblQuote")}: ${src.quoteTitle?.trim() || t("pay.srcQuote", { id: String(src.quoteId) })}`,
+        [src.quoteDocNo != null ? quoteNo(src.quoteDocNo, t) : null, src.quoteTitle?.trim() || (src.quoteDocNo == null ? t("pay.lblQuote") : null)].filter(Boolean).join(" · "),
         [src.quoteDate, plan ? `${t("pay.lblPlan")}: ${plan}` : ""].filter(Boolean).join("  ·  "),
         () => doc.openQuote(src.quoteId!),
         "src"

@@ -14,6 +14,8 @@ export interface UsedProductItem {
 
 export interface ServiceRecord {
   id: number;
+  /** Firma ici belge numarasi (S-12 / T-12) */
+  docNo?: number | null;
   tarih: string;
   customer: string;
   customerId?: string;
@@ -51,6 +53,7 @@ export interface ServiceRecord {
 
 interface ServiceRecordBackend {
   id: number;
+  docNo?: number;
   documentDate: string;
   customerName: string;
   customerId?: string;
@@ -120,6 +123,7 @@ function toFrontend(b: ServiceRecordBackend): ServiceRecord {
   }
   return {
     id: b.id,
+    docNo: b.docNo ?? null,
     tarih: b.documentDate,
     customer: b.customerName,
     customerId: b.customerId || undefined,

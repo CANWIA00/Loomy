@@ -1313,7 +1313,7 @@
   "pay.tabAll": "All",
   "pay.periodAll": "All periods",
   "pay.periodTitle": "Period",
-  "pay.searchHint": "Search customer, service or quote",
+  "pay.searchHint": "Search customer, service, quote or S-/Q- no",
   "pay.clearFilters": "Clear",
   "pay.colDate": "Date",
   "pay.colCustomer": "Customer and document",
@@ -1322,5 +1322,8 @@
   "pay.notInvoicedShort": "No invoice",
   "pay.pendingDays": "Pending · {n} d",
   "pay.noMatch": "No payments match these filters.",
-  "pay.showMore": "Show {n} more"
+  "pay.showMore": "Show {n} more",
+  "doc.servicePrefix": "S",
+  "doc.quotePrefix": "Q",
+  "doc.no": "No."
 }

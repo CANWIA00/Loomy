@@ -83,6 +83,8 @@ export const initialNewCustomerForm: NewCustomerFormData = {
 };
 
 export interface PdfData {
+  /** Firma ici servis numarasi; PDF'te "No: S-12" */
+  docNo?: number | null;
   customerName: string;
   documentDate: string;
   serviceAddress: string;

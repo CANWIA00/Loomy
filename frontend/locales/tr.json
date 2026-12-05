@@ -1313,7 +1313,7 @@
   "pay.tabAll": "Tümü",
   "pay.periodAll": "Tüm dönemler",
   "pay.periodTitle": "Dönem",
-  "pay.searchHint": "Müşteri, servis veya teklif ara",
+  "pay.searchHint": "Müşteri, servis, teklif veya S-/T- no ara",
   "pay.clearFilters": "Temizle",
   "pay.colDate": "Tarih",
   "pay.colCustomer": "Müşteri ve belge",
@@ -1322,5 +1322,8 @@
   "pay.notInvoicedShort": "Fatura yok",
   "pay.pendingDays": "Bekliyor · {n} gün",
   "pay.noMatch": "Bu süzgeçlere uyan ödeme yok.",
-  "pay.showMore": "{n} tane daha göster"
+  "pay.showMore": "{n} tane daha göster",
+  "doc.servicePrefix": "S",
+  "doc.quotePrefix": "T",
+  "doc.no": "No"
 }

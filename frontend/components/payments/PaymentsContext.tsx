@@ -3,6 +3,7 @@ import { Alert } from "react-native";
 import { paymentApi, type PaymentRecord, type PaymentSummary } from "../../apiclient/payments";
 import { useLanguage } from "../../contexts/LanguageContext";
 import { useFocusedPolling } from "../../hooks/useFocusedPolling";
+import { matchesDocNo } from "../../utils/docNo";
 import { LIST_SIZE, parseDate, type StatusOption, type StatusFilter, type InvoiceFilter, type SourceFilter, type TimeFilter, type ToggleAlertState } from "./types";
 
 interface PaymentsContextValue {
@@ -146,7 +147,8 @@ export function PaymentsProvider({ children }: { children: ReactNode }) {
         const q = searchQuery.toLowerCase();
         // Musteri, servis aciklamasi, sablon ve teklif basliginda arar
         const hay = [s.customer, s.serviceType, s.templateName, s.source?.quoteTitle, s.source?.team].filter(Boolean).join(" ").toLocaleLowerCase("tr-TR");
-        if (!hay.includes(searchQuery.trim().toLocaleLowerCase("tr-TR"))) return false;
+        const byNo = (s.docNo != null && matchesDocNo(searchQuery, s.docNo, t("doc.servicePrefix"))) || (s.source?.quoteDocNo != null && matchesDocNo(searchQuery, s.source.quoteDocNo, t("doc.quotePrefix")));
+        if (!byNo && !hay.includes(searchQuery.trim().toLocaleLowerCase("tr-TR"))) return false;
       }
       if (timeFilter !== "all") {
         const tarih = parseDate(s.tarih);

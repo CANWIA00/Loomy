@@ -9,6 +9,8 @@ export interface PaymentSource {
   jobDate: string | null;
   team: string | null;
   quoteId: number | null;
+  /** Firma ici teklif numarasi (T-12) */
+  quoteDocNo: number | null;
   quoteTitle: string | null;
   /** Teklif listesinde gorunen tarih */
   quoteDate: string | null;
@@ -27,6 +29,8 @@ export interface PaymentRecord {
   invoiced: boolean;
   /** Servis listesinde kaydin gorundugu sablon adi */
   templateName?: string | null;
+  /** Firma ici servis numarasi (S-12) */
+  docNo?: number | null;
   source?: PaymentSource;
 }
 

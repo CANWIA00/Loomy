@@ -100,6 +100,8 @@ export function formatNumericInput(value: number | string): string {
 }
 
 export interface QuotePdfData {
+  /** Firma ici teklif numarasi; PDF'te "No: T-12" */
+  docNo?: number | null;
   title: string;
   customerName: string;
   contactPerson: string;
