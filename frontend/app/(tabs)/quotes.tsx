@@ -102,7 +102,7 @@ function QuotesScreenInner() {
     scrollRef,
     proformaMissingTax,
     setProformaMissingTax,
-    handleEdit,
+    editForProforma,
   } = useQuotes();
   const [discardAlert, setDiscardAlert] = useState(false);
 
@@ -210,7 +210,7 @@ function QuotesScreenInner() {
         message={t("qot.proformaTaxMissing", { name: proformaMissingTax?.customer || "" })}
         onClose={() => setProformaMissingTax(null)}
         onConfirm={() => {
-          if (proformaMissingTax) handleEdit(proformaMissingTax);
+          if (proformaMissingTax) editForProforma(proformaMissingTax);
         }}
         confirmText={t("qot.proformaEditQuote")}
       />

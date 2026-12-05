@@ -463,7 +463,9 @@ export default function QuoteForm({ variant = "card" }: QuoteFormProps) {
               onChangeText={(v) => updateForm("taxNo", v.replace(/\D/g, ""))}
             />
             {requiredErrors.taxNo && (
-              <Text className="text-[10px] mt-1" style={{ color: colors.danger }}>{t("qot.errTaxNoField")}</Text>
+              <Text className="text-[10px] mt-1" style={{ color: colors.danger }}>
+                {t(requiredErrors.taxNo === "required" ? "qot.errTaxNoProforma" : "qot.errTaxNoField")}
+              </Text>
             )}
           </View>
 
