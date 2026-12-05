@@ -112,6 +112,8 @@ interface QuoteContextValue {
   pdfZoom: number;
   setPdfZoom: React.Dispatch<React.SetStateAction<number>>;
   handleDownloadPDF: () => void;
+  /** Onizlemedeki belgeyi (teklif/proforma) paylasir: WhatsApp, e-posta vb. */
+  handleSharePreview: () => void;
 }
 
 const QuoteContext = createContext<QuoteContextValue | undefined>(undefined);
@@ -714,11 +716,12 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const handleShare = async (record: QuoteRecord) => {
+  /** PDF'i sistem paylasim menusuyle gonderir (telefonda WhatsApp/e-posta; webde destekleyen tarayicida paylasim, yoksa indirme). */
+  const performSharePDF = async (data: QuotePdfData) => {
     try {
-      const pdfData = await resolvePdfData(record);
-      const html = generateHtml(pdfData);
-      const fileName = [t("qot.pdfFileName"), record.customer, record.tarih].filter(Boolean).join(" - ").replace(/[\\/:*?"<>|]+/g, "-").trim();
+      const html = generateHtml(data);
+      const fileName = [t(data.kind === "proforma" ? "qot.proformaFileName" : "qot.pdfFileName"), data.customerName, data.documentDate]
+        .filter(Boolean).join(" - ").replace(/[\\/:*?"<>|]+/g, "-").trim();
       if (Platform.OS === "web") {
         await shareWebPdf(html, fileName);
       } else {
@@ -734,8 +737,22 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
         });
       }
     } catch (error) {
+      // Kullanici paylasim menusunu kapatti: hata degil
+      if ((error as any)?.name === "AbortError") return;
       setResultAlert({ visible: true, type: "error", title: t("qot.error"), message: t("qot.errorPdfCreate") + (error as any).message });
     }
+  };
+
+  const handleShare = async (record: QuoteRecord) => {
+    await performSharePDF(await resolvePdfData(record));
+  };
+
+  const handleSharePreview = async () => {
+    if (!pdfPreviewData) {
+      setResultAlert({ visible: true, type: "error", title: t("qot.error"), message: t("qot.errorPdfData") });
+      return;
+    }
+    await performSharePDF(pdfPreviewData);
   };
 
   const clearCustomerSelection = () => {
@@ -876,6 +893,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
     pdfZoom,
     setPdfZoom,
     handleDownloadPDF,
+    handleSharePreview,
   };
 
   return <QuoteContext.Provider value={value}>{children}</QuoteContext.Provider>;
