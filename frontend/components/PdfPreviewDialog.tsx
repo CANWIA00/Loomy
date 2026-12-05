@@ -16,6 +16,9 @@ interface PdfPreviewDialogProps {
   onClose: () => void;
   onDownload: () => void;
   downloadLabel: string;
+  /** Verilirse indirmenin yaninda "Paylas" (WhatsApp, e-posta vb. sistem paylasim menusu) */
+  onShare?: () => void;
+  shareLabel?: string;
   /** Belge hazirlanirken (finanstan acilirken veri cekiliyor) */
   loading?: boolean;
   /** Belge yuklenemediyse onizleme yerine gosterilir */
@@ -23,7 +26,7 @@ interface PdfPreviewDialogProps {
 }
 
 /** Servis formu / teklif PDF onizlemesi (servis, teklif ve finans ekranlarinda ortak) */
-export default function PdfPreviewDialog({ visible, title, html, zoom: pdfZoom, onZoomChange: setPdfZoom, onClose, onDownload, downloadLabel, loading, error }: PdfPreviewDialogProps) {
+export default function PdfPreviewDialog({ visible, title, html, zoom: pdfZoom, onZoomChange: setPdfZoom, onClose, onDownload, downloadLabel, onShare, shareLabel, loading, error }: PdfPreviewDialogProps) {
   const { colors } = useTheme();
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
@@ -123,15 +126,32 @@ export default function PdfPreviewDialog({ visible, title, html, zoom: pdfZoom, 
               <Ionicons name="add" size={20} color={colors.text} />
             </TouchableOpacity>
           </View>
-          <TouchableOpacity
-            className="w-full h-12 rounded-xl items-center justify-center flex-row gap-2"
-            style={{ backgroundColor: colors.primary }}
-            onPress={onDownload}
-            disabled={loading || !!error}
-          >
-            <Ionicons name="download-outline" size={20} color="white" />
-            <Text className="font-semibold" style={{ color: "white" }}>{downloadLabel}</Text>
-          </TouchableOpacity>
+          <View className="flex-row gap-3">
+            {onShare && (
+              <TouchableOpacity
+                className="flex-1 h-12 rounded-xl items-center justify-center flex-row gap-2"
+                style={{ backgroundColor: colors.success }}
+                onPress={onShare}
+                disabled={loading || !!error}
+                accessibilityRole="button"
+                accessibilityLabel={shareLabel}
+              >
+                <Ionicons name="share-social-outline" size={20} color="white" />
+                <Text className="font-semibold" style={{ color: "white" }}>{shareLabel}</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              className="flex-1 h-12 rounded-xl items-center justify-center flex-row gap-2"
+              style={{ backgroundColor: colors.primary }}
+              onPress={onDownload}
+              disabled={loading || !!error}
+              accessibilityRole="button"
+              accessibilityLabel={downloadLabel}
+            >
+              <Ionicons name="download-outline" size={20} color="white" />
+              <Text className="font-semibold" style={{ color: "white" }}>{downloadLabel}</Text>
+            </TouchableOpacity>
+          </View>
         </View>
         </View>
       </View>

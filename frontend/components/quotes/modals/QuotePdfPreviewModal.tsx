@@ -4,7 +4,7 @@ import PdfPreviewDialog from "../../PdfPreviewDialog";
 
 export default function QuotePdfPreviewModal() {
   const { t } = useLanguage();
-  const { pdfPreviewVisible, setPdfPreviewVisible, pdfPreviewHtml, pdfZoom, setPdfZoom, handleDownloadPDF, pdfPreviewKind } = useQuotes();
+  const { pdfPreviewVisible, setPdfPreviewVisible, pdfPreviewHtml, pdfZoom, setPdfZoom, handleDownloadPDF, handleSharePreview, pdfPreviewKind } = useQuotes();
   return (
     <PdfPreviewDialog
       visible={pdfPreviewVisible}
@@ -15,6 +15,8 @@ export default function QuotePdfPreviewModal() {
       onClose={() => setPdfPreviewVisible(false)}
       onDownload={handleDownloadPDF}
       downloadLabel={t("qot.downloadPdf")}
+      onShare={handleSharePreview}
+      shareLabel={t("qot.share")}
     />
   );
 }
